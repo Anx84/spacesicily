@@ -1,0 +1,450 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SpaceSicily-1 mission database (XTCE), for Yamcs.
+  Interface contract: SS1-TMTC-List Issue 1.0. Packet format: see simulator/ccsds.py.
+
+  How Yamcs uses this file:
+    TM: every packet starts at the root container CCSDS_Packet. Yamcs reads its entries,
+        then looks for a child container whose RestrictionCriteria match the values just
+        read, reads that child's entries, and so on down the tree:
+          CCSDS_Packet -> PUS_TM -> HK_Report -> HK_EPS
+                                 -> VERIF_Report -> TM_1_1 / TM_1_2 / TM_1_7
+    TC: a command is built from the top of its BaseMetaCommand chain down:
+          PUS_TC (headers) -> SS1_TC (fixed SpaceSicily-1 values) -> TC_PING ...
+        The command postprocessor then fills the length and sequence count and adds the CRC.
+
+  Sections marked  *** ANDREA ***  are to be written by hand following the patterns here.
+-->
+<SpaceSystem name="SS1" xmlns="http://www.omg.org/spec/XTCE/20180204"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xsi:schemaLocation="http://www.omg.org/spec/XTCE/20180204 https://www.omg.org/spec/XTCE/20180204/SpaceSystem.xsd">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <!-- ===== CCSDS primary header ===== -->
+      <IntegerParameterType name="CCSDS_Version_Type" signed="false">
+        <UnitSet/><IntegerDataEncoding sizeInBits="3"/>
+      </IntegerParameterType>
+      <BooleanParameterType name="CCSDS_Type_Type" zeroStringValue="TM" oneStringValue="TC">
+        <UnitSet/><IntegerDataEncoding sizeInBits="1"/>
+      </BooleanParameterType>
+      <BooleanParameterType name="CCSDS_SecHdrFlag_Type" zeroStringValue="NotPresent" oneStringValue="Present">
+        <UnitSet/><IntegerDataEncoding sizeInBits="1"/>
+      </BooleanParameterType>
+      <IntegerParameterType name="CCSDS_APID_Type" signed="false">
+        <UnitSet/><IntegerDataEncoding sizeInBits="11"/>
+      </IntegerParameterType>
+      <EnumeratedParameterType name="CCSDS_GroupFlags_Type">
+        <UnitSet/><IntegerDataEncoding sizeInBits="2"/>
+        <EnumerationList>
+          <Enumeration value="0" label="Continuation"/>
+          <Enumeration value="1" label="First"/>
+          <Enumeration value="2" label="Last"/>
+          <Enumeration value="3" label="Standalone"/>
+        </EnumerationList>
+      </EnumeratedParameterType>
+      <IntegerParameterType name="CCSDS_SeqCount_Type" signed="false">
+        <UnitSet/><IntegerDataEncoding sizeInBits="14"/>
+      </IntegerParameterType>
+
+      <!-- ===== Generic types (no units, no limits) ===== -->
+      <IntegerParameterType name="uint4_t" signed="false">
+        <UnitSet/><IntegerDataEncoding sizeInBits="4"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="uint8_t" signed="false">
+        <UnitSet/><IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="uint16_t" signed="false">
+        <UnitSet/><IntegerDataEncoding sizeInBits="16"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="uint32_t" signed="false">
+        <UnitSet/><IntegerDataEncoding sizeInBits="32"/>
+      </IntegerParameterType>
+
+      <!-- ===== PUS 1 failure codes (simulator/README.md) ===== -->
+      <EnumeratedParameterType name="VER_FailureCode_Type">
+        <UnitSet/><IntegerDataEncoding sizeInBits="16"/>
+        <EnumerationList>
+          <Enumeration value="1" label="BAD_LENGTH"/>
+          <Enumeration value="2" label="BAD_CRC"/>
+          <Enumeration value="3" label="NOT_A_TC"/>
+          <Enumeration value="4" label="NO_SEC_HEADER"/>
+          <Enumeration value="5" label="BAD_PUS_VERSION"/>
+          <Enumeration value="6" label="WRONG_APID"/>
+          <Enumeration value="7" label="UNKNOWN_COMMAND"/>
+        </EnumerationList>
+      </EnumeratedParameterType>
+
+<!-- HK_EPS parameter types  -->
+      <FloatParameterType name="EPS_BATT_V_Type">
+        <UnitSet><Unit>V</Unit></UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+        <DefaultAlarm>
+          <StaticAlarmRanges>
+            <WarningRange minInclusive="7.0" maxInclusive="8.3"/>
+            <CriticalRange minInclusive="6.6" maxInclusive="8.4"/>
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+      </FloatParameterType>
+
+      <FloatParameterType name="EPS_BATT_I_Type">
+        <UnitSet><Unit>A</Unit></UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+        <DefaultAlarm>
+          <StaticAlarmRanges>
+            <CriticalRange minInclusive="-2.75" maxInclusive="2.75"/>
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+      </FloatParameterType>
+
+      <FloatParameterType name="EPS_BATT_SOC_Type">
+        <UnitSet><Unit>%</Unit></UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+        <DefaultAlarm>
+          <StaticAlarmRanges>
+            <WarningRange minInclusive="80" />
+            <CriticalRange minInclusive="70"/>
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+      </FloatParameterType>
+
+      <FloatParameterType name="EPS_BATT_T_Type">
+        <UnitSet><Unit>deg C</Unit></UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+        <DefaultAlarm>
+          <StaticAlarmRanges>
+            <WarningRange minInclusive="2" maxInclusive="40"/>
+            <CriticalRange minInclusive="0" maxInclusive="45"/>
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+      </FloatParameterType>
+
+      <FloatParameterType name="EPS_SA_PWR_Type">
+        <UnitSet><Unit>W</Unit></UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+      </FloatParameterType>
+
+      <BooleanParameterType name="EPS_SUNLIT_Type" zeroStringValue="NO" oneStringValue="YES">
+        <UnitSet/><IntegerDataEncoding sizeInBits="8"/>
+      </BooleanParameterType>
+
+      <FloatParameterType name="EPS_PWR_CONS_Type">
+        <UnitSet><Unit>W</Unit></UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+        <DefaultAlarm>
+          <StaticAlarmRanges>
+            <WarningRange maxInclusive="19"/>
+            <CriticalRange maxInclusive="20"/>
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+      </FloatParameterType>
+
+      <IntegerParameterType name="EPS_SW_SPARE_Type" signed="false">
+        <UnitSet/><IntegerDataEncoding sizeInBits="10"/>
+      </IntegerParameterType>
+
+      <BooleanParameterType name="EPS_SWITCH_Type" zeroStringValue="OFF" oneStringValue="ON">
+        <UnitSet/><IntegerDataEncoding sizeInBits="1"/>
+      </BooleanParameterType>
+
+      <IntegerParameterType name="EPS_LCL_TRIPS_Type" signed="false">
+        <UnitSet/><IntegerDataEncoding sizeInBits="8"/>
+        <DefaultAlarm>
+          <StaticAlarmRanges>
+            <WarningRange maxInclusive="0" />
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+      </IntegerParameterType>
+        
+    </ParameterTypeSet>
+
+    <ParameterSet>
+      <!-- CCSDS primary header -->
+      <Parameter name="CCSDS_Version" parameterTypeRef="CCSDS_Version_Type"/>
+      <Parameter name="CCSDS_Type" parameterTypeRef="CCSDS_Type_Type"/>
+      <Parameter name="CCSDS_SecHdrFlag" parameterTypeRef="CCSDS_SecHdrFlag_Type"/>
+      <Parameter name="CCSDS_APID" parameterTypeRef="CCSDS_APID_Type"/>
+      <Parameter name="CCSDS_GroupFlags" parameterTypeRef="CCSDS_GroupFlags_Type"/>
+      <Parameter name="CCSDS_SeqCount" parameterTypeRef="CCSDS_SeqCount_Type"/>
+      <Parameter name="CCSDS_Length" parameterTypeRef="uint16_t"/>
+      <!-- PUS-C TM secondary header -->
+      <Parameter name="PUS_Version" parameterTypeRef="uint4_t"/>
+      <Parameter name="PUS_TimeRefStatus" parameterTypeRef="uint4_t"/>
+      <Parameter name="PUS_Service" parameterTypeRef="uint8_t"/>
+      <Parameter name="PUS_Subtype" parameterTypeRef="uint8_t"/>
+      <Parameter name="PUS_MsgTypeCounter" parameterTypeRef="uint16_t"/>
+      <Parameter name="PUS_DestinationID" parameterTypeRef="uint16_t"/>
+      <Parameter name="PUS_OBT_Coarse" parameterTypeRef="uint32_t" shortDescription="Onboard time, seconds since 2026-01-01"/>
+      <Parameter name="PUS_OBT_Fine" parameterTypeRef="uint16_t" shortDescription="Onboard time, 1/65536 s"/>
+      <!-- PUS 1 verification reports -->
+      <Parameter name="VER_TC_PacketID" parameterTypeRef="uint16_t" shortDescription="Request ID: version, type, flag, APID of the TC"/>
+      <Parameter name="VER_TC_SeqControl" parameterTypeRef="uint16_t" shortDescription="Request ID: sequence flags and count of the TC"/>
+      <Parameter name="VER_FailureCode" parameterTypeRef="VER_FailureCode_Type"/>
+      <!-- PUS 3 housekeeping -->
+      <Parameter name="HK_SID" parameterTypeRef="uint8_t"/>
+
+      <!-- *** ANDREA ***  HK_EPS parameters go here, one per TM/TC list row, e.g.
+      <Parameter name="EPS_BATT_V" parameterTypeRef="EPS_BATT_V_Type" shortDescription="Battery voltage"/>
+      -->
+      <Parameter name="EPS_BATT_V" parameterTypeRef="EPS_BATT_V_Type" shortDescription="Battery voltage"/>
+      <Parameter name="EPS_BATT_I" parameterTypeRef="EPS_BATT_I_Type" shortDescription="Battery current"/>
+      <Parameter name="EPS_BATT_SOC" parameterTypeRef="EPS_BATT_SOC_Type" shortDescription="Battery SOC"/>
+      <Parameter name="EPS_BATT_T" parameterTypeRef="EPS_BATT_T_Type" shortDescription="Battery temperature"/>
+      <Parameter name="EPS_SA_PWR" parameterTypeRef="EPS_SA_PWR_Type" shortDescription="Solar Array Power"/>
+      <Parameter name="EPS_SUNLIT" parameterTypeRef="EPS_SUNLIT_Type" shortDescription="Sunlit SAT"/>
+      <Parameter name="EPS_PWR_CONS" parameterTypeRef="EPS_PWR_CONS_Type" shortDescription="Power Consumption"/>
+      <Parameter name="EPS_SW_SPARE" parameterTypeRef="EPS_SW_SPARE_Type" shortDescription="Sparebits"/>
+      <Parameter name="EPS_SW_WHEELS" parameterTypeRef="EPS_SWITCH_Type" shortDescription="Reaction Wheels SW"/>
+      <Parameter name="EPS_SW_HEATER" parameterTypeRef="EPS_SWITCH_Type" shortDescription="Heater SW"/>
+      <Parameter name="EPS_SW_GNSS" parameterTypeRef="EPS_SWITCH_Type" shortDescription="GNSS SW"/>
+      <Parameter name="EPS_SW_STARTRACKER" parameterTypeRef="EPS_SWITCH_Type" shortDescription="StarTracker SW"/>
+      <Parameter name="EPS_SW_SBAND" parameterTypeRef="EPS_SWITCH_Type" shortDescription="S-band SW"/>
+      <Parameter name="EPS_SW_CAMERA" parameterTypeRef="EPS_SWITCH_Type" shortDescription="Camera SW"/>
+      <Parameter name="EPS_LCL_TRIPS" parameterTypeRef="EPS_LCL_TRIPS_Type" shortDescription="Current Trip Count"/>
+
+    </ParameterSet>
+
+    <ContainerSet>
+      <!-- Root: every packet starts here -->
+      <SequenceContainer name="CCSDS_Packet" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="CCSDS_Version"/>
+          <ParameterRefEntry parameterRef="CCSDS_Type"/>
+          <ParameterRefEntry parameterRef="CCSDS_SecHdrFlag"/>
+          <ParameterRefEntry parameterRef="CCSDS_APID"/>
+          <ParameterRefEntry parameterRef="CCSDS_GroupFlags"/>
+          <ParameterRefEntry parameterRef="CCSDS_SeqCount"/>
+          <ParameterRefEntry parameterRef="CCSDS_Length"/>
+        </EntryList>
+      </SequenceContainer>
+
+      <!-- Any PUS-C telemetry packet: adds the 13-byte secondary header -->
+      <SequenceContainer name="PUS_TM" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="PUS_Version"/>
+          <ParameterRefEntry parameterRef="PUS_TimeRefStatus"/>
+          <ParameterRefEntry parameterRef="PUS_Service"/>
+          <ParameterRefEntry parameterRef="PUS_Subtype"/>
+          <ParameterRefEntry parameterRef="PUS_MsgTypeCounter"/>
+          <ParameterRefEntry parameterRef="PUS_DestinationID"/>
+          <ParameterRefEntry parameterRef="PUS_OBT_Coarse"/>
+          <ParameterRefEntry parameterRef="PUS_OBT_Fine"/>
+        </EntryList>
+        <BaseContainer containerRef="CCSDS_Packet">
+          <RestrictionCriteria>
+            <ComparisonList>
+              <Comparison parameterRef="CCSDS_Type" value="TM"/>
+              <Comparison parameterRef="CCSDS_SecHdrFlag" value="Present"/>
+            </ComparisonList>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+
+      <!-- PUS 1: verification reports, APID 111. All start with the request ID. -->
+      <SequenceContainer name="VERIF_Report" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="VER_TC_PacketID"/>
+          <ParameterRefEntry parameterRef="VER_TC_SeqControl"/>
+        </EntryList>
+        <BaseContainer containerRef="PUS_TM">
+          <RestrictionCriteria>
+            <ComparisonList>
+              <Comparison parameterRef="CCSDS_APID" value="111"/>
+              <Comparison parameterRef="PUS_Service" value="1"/>
+            </ComparisonList>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="TM_1_1" shortDescription="TC acceptance success">
+        <EntryList/>
+        <BaseContainer containerRef="VERIF_Report">
+          <RestrictionCriteria><Comparison parameterRef="PUS_Subtype" value="1"/></RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="TM_1_2" shortDescription="TC acceptance failure">
+        <EntryList>
+          <ParameterRefEntry parameterRef="VER_FailureCode"/>
+        </EntryList>
+        <BaseContainer containerRef="VERIF_Report">
+          <RestrictionCriteria><Comparison parameterRef="PUS_Subtype" value="2"/></RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="TM_1_7" shortDescription="TC completion success">
+        <EntryList/>
+        <BaseContainer containerRef="VERIF_Report">
+          <RestrictionCriteria><Comparison parameterRef="PUS_Subtype" value="7"/></RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+
+      <!-- PUS 3: housekeeping report TM[3,25]. Data starts with the 1-byte SID. -->
+      <SequenceContainer name="HK_Report" abstract="true">
+        <EntryList>
+          <ParameterRefEntry parameterRef="HK_SID"/>
+        </EntryList>
+        <BaseContainer containerRef="PUS_TM">
+          <RestrictionCriteria>
+            <ComparisonList>
+              <Comparison parameterRef="PUS_Service" value="3"/>
+              <Comparison parameterRef="PUS_Subtype" value="25"/>
+            </ComparisonList>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      
+
+      <!--
+           2. TM_17_2 (ping reply): child of PUS_TM, restricted to APID 111, service 17,
+              subtype 2, no entries. Pattern: TM_1_7 above. -->
+      <SequenceContainer name="TM_17_2" shortDescription="Ping reply">
+        <EntryList/>
+        <BaseContainer containerRef="PUS_TM">
+          <RestrictionCriteria>
+            <ComparisonList>
+              <Comparison parameterRef="CCSDS_APID" value="111"/>
+              <Comparison parameterRef="PUS_Service" value="17"/>
+              <Comparison parameterRef="PUS_Subtype" value="2"/>
+            </ComparisonList>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+ 
+      <!-- HK_EPS: child of HK_Report, restricted to APID 100 and HK_SID 1,
+            entries in TM/TC list order (same order as the struct.pack in obsw.py).
+             -->
+      <SequenceContainer name="HK_EPS" shortDescription="EPS housekeeping, SID 1">
+        <EntryList>
+          <ParameterRefEntry parameterRef="EPS_BATT_V"/>
+          <ParameterRefEntry parameterRef="EPS_BATT_I"/>
+          <ParameterRefEntry parameterRef="EPS_BATT_SOC"/>
+          <ParameterRefEntry parameterRef="EPS_BATT_T"/>
+          <ParameterRefEntry parameterRef="EPS_SA_PWR"/>
+          <ParameterRefEntry parameterRef="EPS_SUNLIT"/>
+          <ParameterRefEntry parameterRef="EPS_PWR_CONS"/>
+          <ParameterRefEntry parameterRef="EPS_SW_SPARE"/>
+          <ParameterRefEntry parameterRef="EPS_SW_WHEELS"/>
+          <ParameterRefEntry parameterRef="EPS_SW_HEATER"/>
+          <ParameterRefEntry parameterRef="EPS_SW_GNSS"/>
+          <ParameterRefEntry parameterRef="EPS_SW_STARTRACKER"/>  
+          <ParameterRefEntry parameterRef="EPS_SW_SBAND"/>
+          <ParameterRefEntry parameterRef="EPS_SW_CAMERA"/>
+          <ParameterRefEntry parameterRef="EPS_LCL_TRIPS"/>
+        </EntryList>
+        <BaseContainer containerRef="HK_Report">
+          <RestrictionCriteria>
+            <ComparisonList>
+              <Comparison parameterRef="CCSDS_APID" value="100"/>
+              <Comparison parameterRef="HK_SID" value="1"/>
+            </ComparisonList>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+
+    </ContainerSet>
+  </TelemetryMetaData>
+
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="CCSDS_Version_ArgType" signed="false">
+        <UnitSet/><IntegerDataEncoding sizeInBits="3"/>
+      </IntegerArgumentType>
+      <BooleanArgumentType name="CCSDS_Type_ArgType" zeroStringValue="TM" oneStringValue="TC">
+        <UnitSet/><IntegerDataEncoding sizeInBits="1"/>
+      </BooleanArgumentType>
+      <BooleanArgumentType name="CCSDS_SecHdrFlag_ArgType" zeroStringValue="NotPresent" oneStringValue="Present">
+        <UnitSet/><IntegerDataEncoding sizeInBits="1"/>
+      </BooleanArgumentType>
+      <IntegerArgumentType name="CCSDS_APID_ArgType" signed="false">
+        <UnitSet/><IntegerDataEncoding sizeInBits="11"/>
+      </IntegerArgumentType>
+      <EnumeratedArgumentType name="CCSDS_GroupFlags_ArgType">
+        <UnitSet/><IntegerDataEncoding sizeInBits="2"/>
+        <EnumerationList>
+          <Enumeration value="0" label="Continuation"/>
+          <Enumeration value="1" label="First"/>
+          <Enumeration value="2" label="Last"/>
+          <Enumeration value="3" label="Standalone"/>
+        </EnumerationList>
+      </EnumeratedArgumentType>
+      <IntegerArgumentType name="uint4_arg" signed="false">
+        <UnitSet/><IntegerDataEncoding sizeInBits="4"/>
+      </IntegerArgumentType>
+      <IntegerArgumentType name="uint8_arg" signed="false">
+        <UnitSet/><IntegerDataEncoding sizeInBits="8"/>
+      </IntegerArgumentType>
+      <!-- Which PUS 1 reports the ground wants back: 1 acceptance, 2 start, 4 progress, 8 completion -->
+      <IntegerArgumentType name="PUS_AckFlags_ArgType" signed="false">
+        <UnitSet/><IntegerDataEncoding sizeInBits="4"/>
+        <ValidRangeSet><ValidRange minInclusive="0" maxInclusive="15"/></ValidRangeSet>
+      </IntegerArgumentType>
+    </ArgumentTypeSet>
+
+    <MetaCommandSet>
+      <!-- Every PUS-C telecommand: primary header + 5-byte secondary header -->
+      <MetaCommand name="PUS_TC" abstract="true">
+        <ArgumentList>
+          <Argument name="CCSDS_Version" argumentTypeRef="CCSDS_Version_ArgType"/>
+          <Argument name="CCSDS_Type" argumentTypeRef="CCSDS_Type_ArgType"/>
+          <Argument name="CCSDS_SecHdrFlag" argumentTypeRef="CCSDS_SecHdrFlag_ArgType"/>
+          <Argument name="CCSDS_APID" argumentTypeRef="CCSDS_APID_ArgType"/>
+          <Argument name="CCSDS_GroupFlags" argumentTypeRef="CCSDS_GroupFlags_ArgType"/>
+          <Argument name="PUS_Version" argumentTypeRef="uint4_arg"/>
+          <Argument name="PUS_AckFlags" argumentTypeRef="PUS_AckFlags_ArgType" initialValue="9"
+                    shortDescription="1 acceptance + 8 completion = 9 (default)"/>
+          <Argument name="PUS_Service" argumentTypeRef="uint8_arg"/>
+          <Argument name="PUS_Subtype" argumentTypeRef="uint8_arg"/>
+        </ArgumentList>
+        <CommandContainer name="PUS_TC">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="CCSDS_Version"/>
+            <ArgumentRefEntry argumentRef="CCSDS_Type"/>
+            <ArgumentRefEntry argumentRef="CCSDS_SecHdrFlag"/>
+            <ArgumentRefEntry argumentRef="CCSDS_APID"/>
+            <ArgumentRefEntry argumentRef="CCSDS_GroupFlags"/>
+            <!-- Filled in by the command postprocessor after the command is submitted -->
+            <FixedValueEntry name="CCSDS_SeqCount" binaryValue="0000" sizeInBits="14"/>
+            <FixedValueEntry name="CCSDS_Length" binaryValue="0000" sizeInBits="16"/>
+            <ArgumentRefEntry argumentRef="PUS_Version"/>
+            <ArgumentRefEntry argumentRef="PUS_AckFlags"/>
+            <ArgumentRefEntry argumentRef="PUS_Service"/>
+            <ArgumentRefEntry argumentRef="PUS_Subtype"/>
+            <FixedValueEntry name="PUS_SourceID" binaryValue="0000" sizeInBits="16"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+
+      <!-- SpaceSicily-1 values that are the same for every command -->
+      <MetaCommand name="SS1_TC" abstract="true">
+        <BaseMetaCommand metaCommandRef="PUS_TC">
+          <ArgumentAssignmentList>
+            <ArgumentAssignment argumentName="CCSDS_Version" argumentValue="0"/>
+            <ArgumentAssignment argumentName="CCSDS_Type" argumentValue="TC"/>
+            <ArgumentAssignment argumentName="CCSDS_SecHdrFlag" argumentValue="Present"/>
+            <ArgumentAssignment argumentName="CCSDS_APID" argumentValue="99"/>
+            <ArgumentAssignment argumentName="CCSDS_GroupFlags" argumentValue="Standalone"/>
+            <ArgumentAssignment argumentName="PUS_Version" argumentValue="2"/>
+          </ArgumentAssignmentList>
+        </BaseMetaCommand>
+        <CommandContainer name="SS1_TC">
+          <EntryList/>
+          <BaseContainer containerRef="PUS_TC"/>
+        </CommandContainer>
+      </MetaCommand>
+
+      <!-- *** ANDREA ***  TC_PING: child of SS1_TC that assigns PUS_Service 17 and
+           PUS_Subtype 1, with no arguments of its own. The quickstart's "Reboot"
+           command is the same pattern. -->
+			<MetaCommand name="TC_PING">
+				<BaseMetaCommand metaCommandRef="SS1_TC">
+          <ArgumentAssignmentList>
+            <ArgumentAssignment argumentName="PUS_Service" argumentValue="17"/>
+            <ArgumentAssignment argumentName="PUS_Subtype" argumentValue="1"/>
+					</ArgumentAssignmentList>
+				</BaseMetaCommand>
+				<CommandContainer name="TC_PING">
+					<EntryList />
+					<BaseContainer containerRef="SS1_TC" />
+				</CommandContainer>
+			</MetaCommand>
+      
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>

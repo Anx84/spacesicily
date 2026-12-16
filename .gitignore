@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+
+# Large or regenerable flight dynamics files
+de421.bsp
+coverage_cache.npz
+
+# Yamcs build output and archive data
+yamcs/target/
+yamcs-data/
+
+# Editors and OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
