@@ -182,9 +182,7 @@
       <!-- PUS 3 housekeeping -->
       <Parameter name="HK_SID" parameterTypeRef="uint8_t"/>
 
-      <!-- *** ANDREA ***  HK_EPS parameters go here, one per TM/TC list row, e.g.
-      <Parameter name="EPS_BATT_V" parameterTypeRef="EPS_BATT_V_Type" shortDescription="Battery voltage"/>
-      -->
+      <!-- HK_EPS parameters go here, one per TM/TC list row -->
       <Parameter name="EPS_BATT_V" parameterTypeRef="EPS_BATT_V_Type" shortDescription="Battery voltage"/>
       <Parameter name="EPS_BATT_I" parameterTypeRef="EPS_BATT_I_Type" shortDescription="Battery current"/>
       <Parameter name="EPS_BATT_SOC" parameterTypeRef="EPS_BATT_SOC_Type" shortDescription="Battery SOC"/>

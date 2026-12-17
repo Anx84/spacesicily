@@ -43,4 +43,5 @@ HK_OFFSET_S = {"HK_EPS": 0, "HK_ADCS":2, "HK_CDHS":4, "HK_COMMS":6, "HK_PAYLOAD"
 # --- Simulation clock ---------------------------------------------------------
 SIM_START = datetime(2027, 1, 1, tzinfo=timezone.utc)  # same start as the coverage analysis
 TICK_REAL_S = 0.1    # real seconds between loop iterations
-DEFAULT_SPEED = 1.0  # simulated seconds per real second (1 = real time)
+DEFAULT_SPEED = 60.0  # simulated seconds per real second (1 = real time)
+ORBIT_UPDATE_S = 10  # [s] interval btw orbit updates (sunlit/eclipse for the EPS model)
