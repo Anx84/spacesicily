@@ -24,7 +24,7 @@ for i in range(int(86400 / dt)):           # one simulated day
 
     now += timedelta(seconds=dt)
 
-# TODO: print min/max, and heater minutes per orbit = heater_seconds / 60 / 15.05
+# print min/max, and heater minutes per orbit = heater_seconds / 60 / 15.05
 print(f"Solar Array Temp MAX= {max_sa_T}  MIN = {min_sa_T}")
 print(f"Battery Temp MAX= {max_batt_T}  MIN = {min_batt_T}")
 print(f"Heater on time [mins]= {heat_on_counter*dt/60}")

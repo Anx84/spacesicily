@@ -170,6 +170,21 @@
         <UnitSet/><IntegerDataEncoding sizeInBits="8"/>
       </BooleanParameterType>  
 
+      <BooleanParameterType name="PL_CAMERA_Type" zeroStringValue="OFF" oneStringValue="ON">
+        <UnitSet/><IntegerDataEncoding sizeInBits="8"/>
+      </BooleanParameterType>
+
+      <FloatParameterType name="PL_DET_T_Type">
+        <UnitSet><Unit>deg C</Unit></UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+        <DefaultAlarm>
+          <StaticAlarmRanges>
+            <WarningRange maxInclusive="30"/>
+            <CriticalRange maxInclusive="35"/>
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+      </FloatParameterType>
+
     </ParameterTypeSet>
 
     <ParameterSet>
@@ -217,6 +232,12 @@
       <!-- HK_THERMAL parameters  -->
       <Parameter name="TH_PANEL_T" parameterTypeRef="TH_PANEL_T_Type" shortDescription="Solar array temperature"/>
       <Parameter name="TH_HEATER_ON" parameterTypeRef="TH_HEATER_Type" shortDescription="Internal Heater State"/>
+
+      <!-- HK_PAYLOAD parameters  -->
+      <Parameter name="PL_CAM_ON" parameterTypeRef="PL_CAMERA_Type" shortDescription="Camera state"/>
+      <Parameter name="PL_DET_TEMP" parameterTypeRef="PL_DET_T_Type" shortDescription="Detector temperature"/>
+      <Parameter name="PL_IMG_COUNT" parameterTypeRef="uint16_t" shortDescription="Image count"/>
+      <Parameter name="PL_LAST_IMG_ID" parameterTypeRef="uint32_t" shortDescription="Last image ID"/>      
 
 
     </ParameterSet>
@@ -372,6 +393,27 @@
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>
+
+           <!-- HK_payload: child of HK_Report, restricted to APID 104 and HK_SID 5,
+            entries in TM/TC list order (same order as the struct.pack in obsw.py).
+             -->
+      <SequenceContainer name="HK_PAYLOAD" shortDescription="Payload housekeeping, SID 5">
+        <EntryList>
+          <ParameterRefEntry parameterRef="PL_CAM_ON"/>
+          <ParameterRefEntry parameterRef="PL_DET_TEMP"/>
+          <ParameterRefEntry parameterRef="PL_IMG_COUNT"/>
+          <ParameterRefEntry parameterRef="PL_LAST_IMG_ID"/>
+        </EntryList>
+        <BaseContainer containerRef="HK_Report">
+          <RestrictionCriteria>
+            <ComparisonList>
+              <Comparison parameterRef="CCSDS_APID" value="104"/>
+              <Comparison parameterRef="HK_SID" value="5"/>
+            </ComparisonList>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+
     </ContainerSet>
   </TelemetryMetaData>
 

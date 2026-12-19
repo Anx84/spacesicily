@@ -27,6 +27,7 @@ class OnboardSoftware:
         self._outbox: list[bytes] = []   # TM packets waiting to be sent
         self._duetime_eps: datetime = config.SIM_START + timedelta(seconds=config.HK_OFFSET_S["HK_EPS"])
         self._duetime_thermal: datetime = config.SIM_START + timedelta(seconds=config.HK_OFFSET_S["HK_THERMAL"])
+        self._duetime_payload: datetime = config.SIM_START + timedelta(seconds=config.HK_OFFSET_S["HK_PAYLOAD"])
 
 
 
@@ -83,6 +84,12 @@ class OnboardSoftware:
             data_th = struct.pack(">B f ?", config.HK_SID["HK_THERMAL"], self.sc.thermal.panel_t, self.sc.thermal.heater)
             self._outbox.append(self.tm.build(config.APID["HK_THERMAL"],3,25,data_th,now))
             self._duetime_thermal += timedelta(seconds=config.HK_INTERVAL_S["HK_THERMAL"])
+
+        if now + timedelta(seconds=dt) >= self._duetime_payload:
+            data_pl = struct.pack(">B ? f H I", config.HK_SID["HK_PAYLOAD"], self.sc.payload.camera_on, self.sc.payload.det_temp,
+                                  self.sc.payload.img_count, self.sc.payload.last_img_id)
+            self._outbox.append(self.tm.build(config.APID["HK_PAYLOAD"],3,25,data_pl,now))
+            self._duetime_payload += timedelta(seconds=config.HK_INTERVAL_S["HK_PAYLOAD"])
 
 
     def pop_tm(self) -> list[bytes]:

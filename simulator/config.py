@@ -70,3 +70,8 @@ BATT_EQ_TEMP_ECLIPSE_HEATER = 25.0 #[C]
 BATT_TAU = 3600 # [s]
 BATT_HEATER_ON = 5.0 #[C]
 BATT_HEATER_OFF = 8.0 # [C]
+
+# --- Payload model  -----------------------------------------------------
+DET_EQ_TEMP_OFF = 15.0 # [C]
+DET_EQ_TEMP_ON = 40.0 # [C]
+DET_TAU = 300 # [s]
