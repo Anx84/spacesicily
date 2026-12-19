@@ -26,7 +26,8 @@ class OnboardSoftware:
         self.tm = ccsds.TmBuilder()
         self._outbox: list[bytes] = []   # TM packets waiting to be sent
         self._duetime_eps: datetime = config.SIM_START + timedelta(seconds=config.HK_OFFSET_S["HK_EPS"])
-                                       # + timedelta(seconds=config.HK_INTERVAL_S["HK_EPS"]))
+        self._duetime_thermal: datetime = config.SIM_START + timedelta(seconds=config.HK_OFFSET_S["HK_THERMAL"])
+
 
 
     def handle_tc(self, raw: bytes, now: datetime) -> None:
@@ -70,12 +71,19 @@ class OnboardSoftware:
         event-actions (PUS 19), schedule (PUS 11), packet stores (PUS 15).
         """
         if now + timedelta(seconds=dt) >= self._duetime_eps:
-            data = struct.pack(">B fffff ? f H B", 1, self.sc.eps.batt_v, self.sc.eps.batt_i, self.sc.eps.batt_soc,
-                           self.sc.eps.batt_t, self.sc.eps.sa_pwr,self.sc.eps.sunlit,self.sc.eps.pwr_cons,
-                           self.sc.eps.sw_states, self.sc.eps.lcl_trips)
+            data = struct.pack(">B fffff ? f H B", config.HK_SID["HK_EPS"], 
+                            self.sc.eps.batt_v, self.sc.eps.batt_i, self.sc.eps.batt_soc,
+                            self.sc.eps.batt_t, self.sc.eps.sa_pwr,self.sc.eps.sunlit,
+                            self.sc.eps.pwr_cons, self.sc.eps.sw_states, self.sc.eps.lcl_trips)
         
             self._outbox.append(self.tm.build(config.APID["HK_EPS"],3,25,data,now))
             self._duetime_eps += timedelta(seconds=config.HK_INTERVAL_S["HK_EPS"])
+
+        if now + timedelta(seconds=dt) >= self._duetime_thermal:
+            data_th = struct.pack(">B f ?", config.HK_SID["HK_THERMAL"], self.sc.thermal.panel_t, self.sc.thermal.heater)
+            self._outbox.append(self.tm.build(config.APID["HK_THERMAL"],3,25,data_th,now))
+            self._duetime_thermal += timedelta(seconds=config.HK_INTERVAL_S["HK_THERMAL"])
+
 
     def pop_tm(self) -> list[bytes]:
         """Hand over the queued TM packets to main.py and empty the queue."""

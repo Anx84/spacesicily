@@ -6,7 +6,7 @@ A Python program that behaves like the SpaceSicily-1 spacecraft. Yamcs talks to 
 
 | File | Who | What it does |
 | --- | --- | --- |
-| `config.py` | shared | Ports, APIDs, SIDs, housekeeping rates, mission epoch, simulation start |
+| `config.py` | shared | Ports, APIDs, SIDs, housekeeping rates and offsets, mission epoch, simulation start, power and thermal model constants |
 | `ccsds.py` | Claude | Builds TM packets and checks/decodes TC packets: CCSDS primary header, PUS-C secondary header, CUC time, CRC |
 | `link.py` | Claude | UDP sockets to Yamcs; `up` flag to simulate being out of contact |
 | `main.py` | Claude | Simulation clock and loop, speed factor |
@@ -14,8 +14,9 @@ A Python program that behaves like the SpaceSicily-1 spacecraft. Yamcs talks to 
 | `obsw.py` | Andrea | Onboard software: PUS services, modes, housekeeping, FDIR |
 | `models/` | Andrea | Physics: orbit, power, attitude, thermal, comms, payload |
 | `models/orbit.py` | Andrea | SGP4 orbit from the ConOps elements; sunlit/eclipse (DE421), latitude, longitude, altitude |
-| `models/eps.py` | Andrea | Power: battery, solar array, switches (dummy values, physics in progress) |
-| `test_obsw.py`, `test_orbit.py` | Andrea | Checks without Yamcs |
+| `models/eps.py` | Andrea | Power: energy balance of solar array, load and battery; state of charge, current, voltage; unit switches |
+| `models/thermal.py` | Andrea | First-order thermal model of the solar panel and the battery; battery heater thermostat |
+| `test_obsw.py`, `test_orbit.py`, `test_thermal.py` | Andrea | Checks without Yamcs |
 
 ## Run
 
@@ -25,7 +26,7 @@ python main.py                # real time
 python main.py --speed 60     # 1 simulated minute per real second
 ```
 
-Start Yamcs first. Until `obsw.py` is filled in, the simulator counts incoming TCs but sends no TM.
+Start Yamcs first. The simulator then answers TC_PING and sends HK_EPS (every 10 s) and HK_THERMAL (every 60 s).
 
 ## Decisions taken in the plumbing
 
@@ -37,6 +38,20 @@ Start Yamcs first. Until `obsw.py` is filled in, the simulator counts incoming T
 - **TC rejection codes** (sent in TM[1,2]): 1 bad length, 2 bad CRC, 3 not a TC, 4 no secondary header, 5 wrong PUS version, 6 wrong APID, 7 unknown command.
 - **Housekeeping scheduling**: each packet has its own interval and a phase offset (EPS 0 s, ADCS 2 s, CDHS 4 s, THERMAL 5 s, COMMS 6 s, PAYLOAD 8 s), so packets never all fire together. Delaying the first packet instead would not help: periodic packets realign every 60 s, and after a reboot the ground needs data at once.
 
+## Models
+
+All models run on every simulation step with the step length `dt`; the onboard software samples them on its own housekeeping schedule. Models never build packets or decide modes.
+
+- **Orbit** (`orbit.py`): SGP4 from the ConOps elements (550 km, sun-synchronous, LTDN 10:30), recomputed every 10 simulated seconds (`ORBIT_UPDATE_S`). Gives sunlit/eclipse (DE421 ephemeris), latitude, longitude and altitude above the WGS84 ellipsoid (altitude varies by about 20 km around the orbit because the Earth is flattened).
+- **Power** (`eps.py`): energy balance `(P_sa - P_load) x dt / 3600` in Wh, on a 38 Wh battery, from SS1-Power-Budget.
+  - Solar array: 11.0 W in sunlight (11.30 Wh per orbit over the 61.35 sunlit minutes), 0 W in eclipse. Body-mounted panels, attitude not yet modelled.
+  - Load: 1.3 W always on (onboard computer, EPS board, UHF receiver, ADCS computer) plus each unit whose bit is set in `EPS_SW_STATES` (camera 5.0, S-band 10.0, star tracker 1.0, GNSS 0.8, heater 1.5, wheels 0.6 W).
+  - Battery: state of charge clamped to 0-100 %; when full, surplus array power is not used and the battery current is 0. Voltage from a lookup table (6.0 V at 0 % to 8.25 V at 100 %, two Li-ion cells, charged to about 4.1 V per cell to extend battery life).
+- **Thermal** (`thermal.py`): each temperature relaxes towards an equilibrium value, `T += (T_eq - T) x dt / tau`.
+  - Solar panel: equilibrium +70 C in sunlight, -45 C in eclipse, tau 900 s.
+  - Battery: equilibrium +20 C in sunlight, -15 C in eclipse (+40 C added while the heater is on), tau 3600 s.
+  - Heater thermostat with hysteresis: on below 5 C, off above 8 C. The heater state drives bit 4 of `EPS_SW_STATES`, so its 1.5 W appears in the power load.
+
 ## Yamcs side
 
 The Yamcs project (`../yamcs`) uses Yamcs's built-in PUS packet preprocessor and command postprocessor: packet times come from the spacecraft (CUC, implicit P-field 0x2E, epoch 2026-01-01) and CRCs are checked and added. The mission database is `yamcs/src/main/yamcs/mdb/xtce.xml`.
@@ -45,3 +60,6 @@ The Yamcs project (`../yamcs`) uses Yamcs's built-in PUS packet preprocessor and
 
 - **TC/TM loop** (15 Dec 2026): TC_PING sent from Yamcs is accepted, answered with TM[1,1], TM[17,2], TM[1,7]; a corrupted TC is rejected with TM[1,2]; HK_EPS is decoded with units and limits.
 - **Orbit model vs flight dynamics analysis** (17 Dec 2026): one simulated day gives 15 eclipses of 34.3 min every 95.8 min, matching SS1-FD-TN-001 (34.3 min, 95.65 min period, 15.05 orbits/day). First eclipse after the simulation start: 01:00:30 UTC.
+- **Power model vs power budget** (19 Dec 2026): with star tracker, GNSS and wheels on (load 3.7 W), each eclipse draws -0.45 A and lowers the state of charge from 100 % to 94.4 % (minimum voltage 8.15 V); charging at +0.89 A refills the battery in about 17 minutes. Same order as SS1-Power-Budget (5.0 % depth of discharge per eclipse in NOMINAL, with a lower average load).
+- **Thermal model** (19 Dec 2026): over one simulated day, after the start-up transient, the solar panel swings between -33.7 and +69.1 C and the battery stays between 5.0 and 15.7 C. The heater runs 8.8 min per orbit, almost entirely in eclipse, matching the 10 min per orbit assumed in SS1-Power-Budget; while it runs, `EPS_PWR_CONS` rises from 3.7 to 5.2 W.
+- **Bugs found by checking telemetry against predictions, all fixed**: a reversed bit order between the packed switch word and the load table (load was 6.8 W instead of 3.7 W, eclipse depth of discharge 10 % instead of 5.6 %); 1-bit database types for booleans sent as full bytes, so `EPS_SUNLIT` and `TH_HEATER_ON` always decoded as false (now 8 bits, matching `?` in `struct.pack`).

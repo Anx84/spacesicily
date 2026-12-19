@@ -154,7 +154,22 @@
           </StaticAlarmRanges>
         </DefaultAlarm>
       </IntegerParameterType>
-        
+
+      <FloatParameterType name="TH_PANEL_T_Type">
+        <UnitSet><Unit>deg C</Unit></UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+        <DefaultAlarm>
+          <StaticAlarmRanges>
+            <WarningRange minInclusive="-40" maxInclusive="80"/>
+            <CriticalRange minInclusive="-50" maxInclusive="90"/>
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+      </FloatParameterType>
+
+      <BooleanParameterType name="TH_HEATER_Type" zeroStringValue="OFF" oneStringValue="ON">
+        <UnitSet/><IntegerDataEncoding sizeInBits="8"/>
+      </BooleanParameterType>  
+
     </ParameterTypeSet>
 
     <ParameterSet>
@@ -198,6 +213,11 @@
       <Parameter name="EPS_SW_SBAND" parameterTypeRef="EPS_SWITCH_Type" shortDescription="S-band SW"/>
       <Parameter name="EPS_SW_CAMERA" parameterTypeRef="EPS_SWITCH_Type" shortDescription="Camera SW"/>
       <Parameter name="EPS_LCL_TRIPS" parameterTypeRef="EPS_LCL_TRIPS_Type" shortDescription="Current Trip Count"/>
+
+      <!-- HK_THERMAL parameters  -->
+      <Parameter name="TH_PANEL_T" parameterTypeRef="TH_PANEL_T_Type" shortDescription="Solar array temperature"/>
+      <Parameter name="TH_HEATER_ON" parameterTypeRef="TH_HEATER_Type" shortDescription="Internal Heater State"/>
+
 
     </ParameterSet>
 
@@ -335,7 +355,23 @@
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>
-
+           <!-- HK_THERMAL: child of HK_Report, restricted to APID 105 and HK_SID 6,
+            entries in TM/TC list order (same order as the struct.pack in obsw.py).
+             -->
+      <SequenceContainer name="HK_THERMAL" shortDescription="THERMAL housekeeping, SID 6">
+        <EntryList>
+          <ParameterRefEntry parameterRef="TH_PANEL_T"/>
+          <ParameterRefEntry parameterRef="TH_HEATER_ON"/>
+        </EntryList>
+        <BaseContainer containerRef="HK_Report">
+          <RestrictionCriteria>
+            <ComparisonList>
+              <Comparison parameterRef="CCSDS_APID" value="105"/>
+              <Comparison parameterRef="HK_SID" value="6"/>
+            </ComparisonList>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
     </ContainerSet>
   </TelemetryMetaData>
 

@@ -58,3 +58,15 @@ SW_STATE_POWER = {
     4: 1.5,     # Heater
     5: 0.6,     # Wheels
 }
+# --- Thermal model  -----------------------------------------------------
+SA_EQ_TEMP_SUNLIT = 70.0 #[C]
+SA_EQ_TEMP_ECLIPSE = -45.0 #[C]
+SA_TAU = 900 # [s]
+
+BATT_EQ_TEMP_SUNLIT = 20.0 #[C]
+BATT_EQ_TEMP_ECLIPSE = -15.0 #[C]
+BATT_EQ_TEMP_SUNLIT_HEATER = 60.0 #[C]
+BATT_EQ_TEMP_ECLIPSE_HEATER = 25.0 #[C]
+BATT_TAU = 3600 # [s]
+BATT_HEATER_ON = 5.0 #[C]
+BATT_HEATER_OFF = 8.0 # [C]

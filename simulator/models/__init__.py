@@ -7,14 +7,15 @@ they never build packets and never decide modes (that is the OBSW's job).
 from __future__ import annotations
 
 from datetime import datetime
-from models import orbit, eps
+from models import orbit, thermal, eps
 
 
 class Spacecraft:
     def __init__(self, start: datetime):
         self.time = start
         self.orbit = orbit.Orbit(self.time)
-        self.eps = eps.Eps(self.time, self.orbit.sunlit)
+        self.thermal = thermal.Thermal()
+        self.eps = eps.Eps(self.time, self.orbit.sunlit, self.thermal.battery_t)
         
 
         # TODO (week 1): self.eps = Eps(...)   -> models/eps.py, dummy values first
@@ -28,4 +29,5 @@ class Spacecraft:
         """
         self.time = now
         self.orbit.step(now, dt)
-        self.eps.step(now, dt, self.orbit.sunlit)
+        self.thermal.step(now, dt, self.orbit.sunlit)
+        self.eps.step(now, dt, self.orbit.sunlit, self.thermal.battery_t, self.thermal.heater)
