@@ -6,6 +6,8 @@ Electrical power subsystem model: battery, solar arrays, power switches.
 from __future__ import annotations
 from datetime import datetime, timedelta
 
+
+import numpy
 import config
 
 
@@ -21,11 +23,32 @@ class Eps:
         self.pwr_cons: float = 6.0      # Power consumption [W]
         self.sw_states: int = 0b101100  # Unit power switches: camera|S-band|star tracker|GNSS|heater|wheels
         self.lcl_trips: int = 0         # Current limiter trips since reset   
-        self._next_update = start + timedelta(seconds=config.HK_INTERVAL_S["HK_EPS"]) + timedelta(seconds=config.HK_OFFSET_S["HK_EPS"])
+        
         
 
     def step(self, now: datetime, dt: float, sunlit: bool) -> None:
         """Advance the power model by dt seconds."""
-        ct = now + timedelta(seconds=dt)
-        if ct >= self._next_update:
-            self.sunlit = sunlit
+        
+        self.sunlit = sunlit
+        P_sa = 0.0
+        P_load = config.BASE_POWER + sum(
+            power for bit, power in config.SW_STATE_POWER.items()
+            if (self.sw_states >> bit) & 1
+        )
+        if sunlit and self.batt_soc<100.0:
+            P_sa = config.SA_POWER_SUNLIT #[W]
+        elif sunlit and self.batt_soc>= 100.0:
+            P_sa = P_load
+        else:
+            P_sa = 0.0 #[W]
+        
+        P_batt= P_sa - P_load #[W]
+        
+        E_batt = self.batt_soc*config.BATT_CAPACITY/100 +  P_batt * dt / 3600 #[Wh] if dt is 1 sec
+        self.sa_pwr = P_sa
+        self.pwr_cons = P_load
+        self.batt_i = P_batt/self.batt_v
+        self.batt_soc = min(100.0,E_batt/config.BATT_CAPACITY*100)
+        self.batt_soc = max(0.0, self.batt_soc)
+        self.batt_v = numpy.interp(self.batt_soc, [0, 10, 20, 50, 80, 100], [6.0, 7.0, 7.3, 7.6, 7.9, 8.25])
+
