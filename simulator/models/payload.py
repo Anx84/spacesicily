@@ -15,5 +15,3 @@ class Payload:
         self.camera_on = (sw >> 0) & 1 # reports camera status from the EPS Switch
         det_eq = config.DET_EQ_TEMP_ON if self.camera_on else config.DET_EQ_TEMP_OFF
         self.det_temp += (det_eq - self.det_temp) * dt / config.DET_TAU
-
-

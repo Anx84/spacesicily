@@ -154,7 +154,7 @@
           </StaticAlarmRanges>
         </DefaultAlarm>
       </IntegerParameterType>
-
+<!-- HK_THERMAL parameter types  -->
       <FloatParameterType name="TH_PANEL_T_Type">
         <UnitSet><Unit>deg C</Unit></UnitSet>
         <FloatDataEncoding sizeInBits="32"/>
@@ -170,6 +170,7 @@
         <UnitSet/><IntegerDataEncoding sizeInBits="8"/>
       </BooleanParameterType>  
 
+<!-- HK_PAYLOAD parameter types  -->
       <BooleanParameterType name="PL_CAMERA_Type" zeroStringValue="OFF" oneStringValue="ON">
         <UnitSet/><IntegerDataEncoding sizeInBits="8"/>
       </BooleanParameterType>
@@ -183,6 +184,58 @@
             <CriticalRange maxInclusive="35"/>
           </StaticAlarmRanges>
         </DefaultAlarm>
+      </FloatParameterType>
+
+<!-- HK_COMMS parameter types  -->
+      <BooleanParameterType name="COM_ANT_DEPLOYED_Type" zeroStringValue="RETRACTED" oneStringValue="DEPLOYED">
+        <UnitSet/><IntegerDataEncoding sizeInBits="8"/>
+      </BooleanParameterType>
+
+      <BooleanParameterType name="COM_SB_TX_ON_Type" zeroStringValue="OFF" oneStringValue="ON">
+        <UnitSet/><IntegerDataEncoding sizeInBits="8"/>
+      </BooleanParameterType>
+
+      <FloatParameterType name="COM_UHF_RSSI_Type">
+        <UnitSet><Unit>dBm</Unit></UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+        <DefaultAlarm>
+          <StaticAlarmRanges>
+            <WarningRange minInclusive="-110"/>
+            <CriticalRange minInclusive="-120"/>
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+      </FloatParameterType>
+
+      <FloatParameterType name="COM_UHF_TEMP_Type">
+        <UnitSet><Unit>deg C</Unit></UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+        <DefaultAlarm>
+          <StaticAlarmRanges>
+            <WarningRange minInclusive="-10" maxInclusive="50"/>
+            <CriticalRange minInclusive="-20" maxInclusive="60"/>
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+      </FloatParameterType>
+
+      <FloatParameterType name="COM_SB_TEMP_Type">
+        <UnitSet><Unit>deg C</Unit></UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+        <DefaultAlarm>
+          <StaticAlarmRanges>
+            <WarningRange maxInclusive="50"/>
+            <CriticalRange maxInclusive="60"/>
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+      </FloatParameterType>
+
+      <IntegerParameterType name="COM_SB_BYTES_SENT_Type" signed="false">
+        <UnitSet><Unit>kB</Unit></UnitSet>
+        <IntegerDataEncoding sizeInBits="32"/>
+      </IntegerParameterType>
+
+      <FloatParameterType name="COM_SB_XFER_PCT_Type">
+        <UnitSet><Unit>%</Unit></UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
       </FloatParameterType>
 
     </ParameterTypeSet>
@@ -237,8 +290,17 @@
       <Parameter name="PL_CAM_ON" parameterTypeRef="PL_CAMERA_Type" shortDescription="Camera state"/>
       <Parameter name="PL_DET_TEMP" parameterTypeRef="PL_DET_T_Type" shortDescription="Detector temperature"/>
       <Parameter name="PL_IMG_COUNT" parameterTypeRef="uint16_t" shortDescription="Image count"/>
-      <Parameter name="PL_LAST_IMG_ID" parameterTypeRef="uint32_t" shortDescription="Last image ID"/>      
+      <Parameter name="PL_LAST_IMG_ID" parameterTypeRef="uint32_t" shortDescription="Last image ID"/>
 
+      <!-- HK_COMMS parameters  -->
+      <Parameter name="COM_UHF_RSSI" parameterTypeRef="COM_UHF_RSSI_Type" shortDescription="UHF signal strength"/>
+      <Parameter name="COM_UHF_TEMP" parameterTypeRef="COM_UHF_TEMP_Type" shortDescription="UHF Temperature"/>
+      <Parameter name="COM_SB_TX_ON" parameterTypeRef="COM_SB_TX_ON_Type" shortDescription="S-Band Status"/>
+      <Parameter name="COM_SB_TEMP" parameterTypeRef="COM_SB_TEMP_Type" shortDescription="S-Band Temperature"/>
+      <Parameter name="COM_SB_BYTES_SENT" parameterTypeRef="COM_SB_BYTES_SENT_Type" shortDescription="Current image Bytes sent"/>
+      <Parameter name="COM_SB_XFER_IMG" parameterTypeRef="uint32_t" shortDescription="Image being downlinked over S-Band"/>
+      <Parameter name="COM_SB_XFER_PCT" parameterTypeRef="COM_SB_XFER_PCT_Type" shortDescription="Percentage of image being downloaded"/>
+      <Parameter name="COM_ANT_DEPLOYED" parameterTypeRef="COM_ANT_DEPLOYED_Type" shortDescription="UHF Antenna Status"/>
 
     </ParameterSet>
 
@@ -414,6 +476,34 @@
         </BaseContainer>
       </SequenceContainer>
 
+      <SequenceContainer name="HK_COMMS" shortDescription="Comms housekeeping, SID 4">
+        <EntryList>
+          <ParameterRefEntry parameterRef="COM_UHF_RSSI"/>
+          <ParameterRefEntry parameterRef="COM_UHF_TEMP"/>
+          <ParameterRefEntry parameterRef="COM_SB_TX_ON"/>
+          <ParameterRefEntry parameterRef="COM_SB_TEMP"/>
+          <ParameterRefEntry parameterRef="COM_SB_BYTES_SENT"/>
+          <ParameterRefEntry parameterRef="COM_SB_XFER_IMG"/>
+          <ParameterRefEntry parameterRef="COM_SB_XFER_PCT"/>
+          <ParameterRefEntry parameterRef="COM_ANT_DEPLOYED"/>
+        </EntryList>
+        <BaseContainer containerRef="HK_Report">
+          <RestrictionCriteria>
+            <ComparisonList>
+              <Comparison parameterRef="CCSDS_APID" value="103"/>
+              <Comparison parameterRef="HK_SID" value="4"/>
+            </ComparisonList>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+COM_UHF_RSSI
+COM_UHF_TEMP
+COM_SB_TX_ON
+COM_SB_TEMP
+COM_SB_BYTES_SENT
+COM_SB_XFER_IMG
+COM_SB_XFER_PCT
+COM_ANT_DEPLOYED
     </ContainerSet>
   </TelemetryMetaData>
 

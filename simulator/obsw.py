@@ -25,9 +25,10 @@ class OnboardSoftware:
         self.sc = spacecraft
         self.tm = ccsds.TmBuilder()
         self._outbox: list[bytes] = []   # TM packets waiting to be sent
-        self._duetime_eps: datetime = config.SIM_START + timedelta(seconds=config.HK_OFFSET_S["HK_EPS"])
+        self._duetime_eps:     datetime = config.SIM_START + timedelta(seconds=config.HK_OFFSET_S["HK_EPS"])
         self._duetime_thermal: datetime = config.SIM_START + timedelta(seconds=config.HK_OFFSET_S["HK_THERMAL"])
         self._duetime_payload: datetime = config.SIM_START + timedelta(seconds=config.HK_OFFSET_S["HK_PAYLOAD"])
+        self._duetime_comms:   datetime = config.SIM_START + timedelta(seconds=config.HK_OFFSET_S["HK_COMMS"])
 
 
 
@@ -90,6 +91,13 @@ class OnboardSoftware:
                                   self.sc.payload.img_count, self.sc.payload.last_img_id)
             self._outbox.append(self.tm.build(config.APID["HK_PAYLOAD"],3,25,data_pl,now))
             self._duetime_payload += timedelta(seconds=config.HK_INTERVAL_S["HK_PAYLOAD"])
+
+        if now + timedelta(seconds=dt) >= self._duetime_comms:
+            data_cm = struct.pack(">B f f ? f I I f ?", config.HK_SID["HK_COMMS"], self.sc.comms.uhf_rssi, self.sc.comms.uhf_temp,
+                                  self.sc.comms.sb_tx_on, self.sc.comms.sb_temp, self.sc.comms.sb_bytes_sent, self.sc.comms.sb_xfer_img,
+                                      self.sc.comms.sb_xfer_pct, self.sc.comms.ant_deployed )
+            self._outbox.append(self.tm.build(config.APID["HK_COMMS"],3,25,data_cm,now))
+            self._duetime_comms += timedelta(seconds=config.HK_INTERVAL_S["HK_COMMS"])
 
 
     def pop_tm(self) -> list[bytes]:
