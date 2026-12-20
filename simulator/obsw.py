@@ -29,6 +29,7 @@ class OnboardSoftware:
         self._duetime_thermal: datetime = config.SIM_START + timedelta(seconds=config.HK_OFFSET_S["HK_THERMAL"])
         self._duetime_payload: datetime = config.SIM_START + timedelta(seconds=config.HK_OFFSET_S["HK_PAYLOAD"])
         self._duetime_comms:   datetime = config.SIM_START + timedelta(seconds=config.HK_OFFSET_S["HK_COMMS"])
+        self._duetime_adcs:    datetime = config.SIM_START + timedelta(seconds=config.HK_OFFSET_S["HK_ADCS"])
 
 
 
@@ -98,6 +99,28 @@ class OnboardSoftware:
                                       self.sc.comms.sb_xfer_pct, self.sc.comms.ant_deployed )
             self._outbox.append(self.tm.build(config.APID["HK_COMMS"],3,25,data_cm,now))
             self._duetime_comms += timedelta(seconds=config.HK_INTERVAL_S["HK_COMMS"])
+
+        if now + timedelta(seconds=dt) >= self._duetime_adcs:
+            data_adcs = struct.pack(">B B f f h h h f f f f ? ? f f f", config.HK_SID["HK_ADCS"], 
+                                    self.sc.adcs.mode,
+                                    self.sc.adcs.att_err,
+                                    self.sc.adcs.rate,
+                                    self.sc.adcs.rw1_spd,
+                                    self.sc.adcs.rw2_spd,
+                                    self.sc.adcs.rw3_spd,
+                                    self.sc.adcs.mag_x,
+                                    self.sc.adcs.mag_y,
+                                    self.sc.adcs.mag_z,
+                                    self.sc.adcs.sun_angle,
+                                    self.sc.adcs.st_valid,
+                                    self.sc.adcs.gnss_fix,
+                                    self.sc.adcs.gnss_lat,
+                                    self.sc.adcs.gnss_lon,
+                                    self.sc.adcs.gnss_alt,
+                                      )
+            self._outbox.append(self.tm.build(config.APID["HK_ADCS"],3,25,data_adcs,now))
+            self._duetime_adcs += timedelta(seconds=config.HK_INTERVAL_S["HK_ADCS"])
+
 
 
     def pop_tm(self) -> list[bytes]:

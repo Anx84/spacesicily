@@ -18,7 +18,8 @@ A Python program that behaves like the SpaceSicily-1 spacecraft. Yamcs talks to 
 | `models/thermal.py` | Andrea | First-order thermal model of the solar panel and the battery; battery heater thermostat |
 | `models/payload.py` | Andrea | Camera: power state from the EPS switch, detector temperature, image counters |
 | `models/comms.py` | Andrea | UHF and S-band: transmitter state from the EPS switch, transmitter temperature, transfer counters, antenna deployment |
-| `test_obsw.py`, `test_orbit.py`, `test_thermal.py`, `test_payload.py`, `test_comms.py` | Andrea | Checks without Yamcs |
+| `models/adcs.py` | Andrea | Attitude: mode, rates, reaction wheels, dipole magnetic field, sensor validity, GNSS position from the orbit |
+| `test_obsw.py`, `test_orbit.py`, `test_thermal.py`, `test_payload.py`, `test_comms.py`, `test_adcs.py` | Andrea | Checks without Yamcs |
 
 ## Run
 
@@ -28,7 +29,7 @@ python main.py                # real time
 python main.py --speed 60     # 1 simulated minute per real second
 ```
 
-Start Yamcs first. The simulator then answers TC_PING and sends HK_EPS (every 10 s), HK_COMMS and HK_PAYLOAD (every 30 s) and HK_THERMAL (every 60 s).
+Start Yamcs first. The simulator then answers TC_PING and sends HK_EPS and HK_ADCS (every 10 s), HK_COMMS and HK_PAYLOAD (every 30 s) and HK_THERMAL (every 60 s).
 
 ## Decisions taken in the plumbing
 
@@ -56,6 +57,11 @@ All models run on every simulation step with the step length `dt`; the onboard s
 - **Payload** (`payload.py`): the camera is on exactly when bit 0 of `EPS_SW_STATES` is set, so the payload can never report a state different from the power switch. The detector temperature follows the same first-order law: equilibrium +15 C with the camera off, +40 C with it on, tau 300 s. Image count and last image ID stay at 0 until image capture commands are implemented.
 - **Communications** (`comms.py`): the S-band transmitter is on exactly when bit 1 of `EPS_SW_STATES` is set. Its temperature follows the first-order law: equilibrium +15 C off, +55 C on, tau 240 s (a power amplifier heats quickly). UHF transceiver temperature is a constant 20 C; transfer counters stay at 0 until the S-band dump command is implemented; the UHF antenna is reported as deployed (the simulation starts after early operations).
   - **Simplification, UHF signal strength**: `COM_UHF_RSSI` is a fixed -100 dBm, as during a pass. A realistic out-of-contact value (about -130 dBm) would sit below the -120 dBm alarm limit about 95 % of the time, and an alarm that is almost always active teaches operators to ignore it. The proper fix is a context-dependent limit, checked only while a pass is in progress (XTCE supports this); it comes with the contact-window model.
+- **Attitude** (`adcs.py`): the attitude mode is SUN_POINT by default (DETUMBLE, SUN_POINT, NADIR are sent as one byte and shown by name in Yamcs).
+  - Body rate depends on the mode: about 0.01 deg/s when holding the Sun, 0.063 deg/s in NADIR, which is the orbital rate (360 deg per 95.65 min orbit) needed to keep the camera pointing down.
+  - Magnetic field from a dipole model driven by the orbit latitude: north component `B0 cos(lat)`, down component `2 B0 sin(lat)`, east component 0, with B0 = 23 500 nT (Earth's equatorial surface field scaled to 550 km). Simplifications: the field is given in the local north-east-down frame, not the spacecraft body frame, and the magnetic axis is assumed aligned with the spin axis (it is tilted about 10 deg).
+  - Star tracker solution and GNSS fix are valid exactly when their power switches (bits 2 and 3 of `EPS_SW_STATES`) are on.
+  - GNSS latitude, longitude and altitude are copied from the orbit model. Attitude error (0.3 deg), Sun angle (5 deg) and reaction wheel speeds (+1500, -800, +300 rpm, signed 16-bit) are constants for now.
 
 ## Yamcs side
 
@@ -69,4 +75,5 @@ The Yamcs project (`../yamcs`) uses Yamcs's built-in PUS packet preprocessor and
 - **Thermal model** (19 Dec 2026): over one simulated day, after the start-up transient, the solar panel swings between -33.7 and +69.1 C and the battery stays between 5.0 and 15.7 C. The heater runs 8.8 min per orbit, almost entirely in eclipse, matching the 10 min per orbit assumed in SS1-Power-Budget; while it runs, `EPS_PWR_CONS` rises from 3.7 to 5.2 W.
 - **Payload model** (19 Dec 2026): with the camera switched on, the detector warms from 15 C to 39.5 C in 20 minutes, matching `40 - 25 e^(-t/300)` (which puts the 30 C warning at about 4.6 minutes and the 35 C alarm at about 8 minutes). In Yamcs, the chart shows the same curve and the crossing raised a `PL_DET_TEMP` alarm. With the camera on, the load rises by 5 W. A normal imaging session (5 min per orbit in SS1-Power-Budget) ends just as the warning is reached.
 - **Communications model** (20 Dec 2026): with the S-band transmitter on for a 6-minute downlink, its temperature rises from 15 C to 46.2 C, matching `55 - 40 e^(-t/240)` (46.1 C); the 50 C warning would only be reached after about 8.3 minutes. The power load rises by 10 W, from 3.7 to 13.7 W. Checked in Yamcs.
+- **Attitude model** (20 Dec 2026): over one orbit the magnetic field matches the dipole formula: `MAG_Z` reaches +/-46 592 nT (formula 2 x 23 500 x sin 82.4 deg = 46 588 nT) and `MAG_X` falls from 23 500 nT over the equator to 3 088 nT at the orbit's highest latitude (formula 3 104 nT). GNSS altitude stays between 552 and 579 km, the range coming from the Earth's flattening (about 21 km equator to pole) and the small radius variations in the SGP4 orbit; it never approaches the 530 km warning. In Yamcs, `GNSS_LAT` swings between +82.4 and -82.4 deg half an orbit apart, `ADCS_MODE` shows SUN_POINT by name and reaction wheel 2 decodes as -800 rpm (signed two's complement).
 - **Bugs found by checking telemetry against predictions, all fixed**: a reversed bit order between the packed switch word and the load table (load was 6.8 W instead of 3.7 W, eclipse depth of discharge 10 % instead of 5.6 %); 1-bit database types for booleans sent as full bytes, so `EPS_SUNLIT` and `TH_HEATER_ON` always decoded as false (now 8 bits, matching `?` in `struct.pack`).

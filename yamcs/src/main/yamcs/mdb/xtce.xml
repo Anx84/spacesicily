@@ -238,6 +238,91 @@
         <FloatDataEncoding sizeInBits="32"/>
       </FloatParameterType>
 
+<!-- HK_ACDS parameter types  -->
+      <EnumeratedParameterType name="ADCS_MODE_Type">
+        <UnitSet/><IntegerDataEncoding sizeInBits="8"/>
+        <EnumerationList>
+          <Enumeration value="0" label="DETUMBLE"/>
+          <Enumeration value="1" label="SUN_POINT"/>
+          <Enumeration value="2" label="NADIR"/>
+        </EnumerationList>
+      </EnumeratedParameterType>
+
+      <FloatParameterType name="ADCS_ATT_ERR_Type">
+        <UnitSet><Unit>deg</Unit></UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+        <DefaultAlarm>
+          <StaticAlarmRanges>
+            <WarningRange maxInclusive="2"/>
+            <CriticalRange maxInclusive="5"/>
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+      </FloatParameterType>
+
+    
+      <FloatParameterType name="ADCS_RATE_Type">
+        <UnitSet><Unit>deg/s</Unit></UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+        <DefaultAlarm>
+          <StaticAlarmRanges>
+            <WarningRange maxInclusive="0.5"/>
+            <CriticalRange maxInclusive="2"/>
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+      </FloatParameterType>
+
+      <IntegerParameterType name="ADCS_RW_Type" signed="true">
+        <UnitSet><Unit>RPM</Unit></UnitSet>
+        <IntegerDataEncoding sizeInBits="16" encoding="twosComplement"/>
+                <DefaultAlarm>
+          <StaticAlarmRanges>
+            <WarningRange minInclusive="-5000" maxInclusive="5000"/>
+            <CriticalRange minInclusive="-5800" maxInclusive="5800"/>
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+      </IntegerParameterType>
+
+      <FloatParameterType name="ADCS_MAG_Type">
+        <UnitSet><Unit>nT</Unit></UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+      </FloatParameterType>
+
+      <FloatParameterType name="ADCS_SUN_ANGLE_Type">
+        <UnitSet><Unit>deg</Unit></UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+        <DefaultAlarm>
+          <StaticAlarmRanges>
+            <WarningRange maxInclusive="30"/>
+            <CriticalRange maxInclusive="60"/>
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+      </FloatParameterType>
+
+      <BooleanParameterType name="ADCS_ST_VALID_Type" zeroStringValue="OUT OF TRACK" oneStringValue="TRACKING">
+        <UnitSet/><IntegerDataEncoding sizeInBits="8"/>
+      </BooleanParameterType>
+
+      <BooleanParameterType name="GNSS_FIX_Type" zeroStringValue="LOST" oneStringValue="FIXED">
+        <UnitSet/><IntegerDataEncoding sizeInBits="8"/>
+      </BooleanParameterType>
+
+      <FloatParameterType name="GNSS_COORD_Type">
+        <UnitSet><Unit>deg</Unit></UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+      </FloatParameterType>
+
+      <FloatParameterType name="GNSS_ALT_Type">
+        <UnitSet><Unit>km</Unit></UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+        <DefaultAlarm>
+          <StaticAlarmRanges>
+            <WarningRange minInclusive="530"/>
+            <CriticalRange minInclusive="520"/>
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+      </FloatParameterType>
+
+
     </ParameterTypeSet>
 
     <ParameterSet>
@@ -301,6 +386,23 @@
       <Parameter name="COM_SB_XFER_IMG" parameterTypeRef="uint32_t" shortDescription="Image being downlinked over S-Band"/>
       <Parameter name="COM_SB_XFER_PCT" parameterTypeRef="COM_SB_XFER_PCT_Type" shortDescription="Percentage of image being downloaded"/>
       <Parameter name="COM_ANT_DEPLOYED" parameterTypeRef="COM_ANT_DEPLOYED_Type" shortDescription="UHF Antenna Status"/>
+
+      <!-- HK_ADCS parameters  -->
+      <Parameter name="ADCS_MODE" parameterTypeRef="ADCS_MODE_Type" shortDescription="ADCS Mode"/>
+      <Parameter name="ADCS_ATT_ERR" parameterTypeRef="ADCS_ATT_ERR_Type" shortDescription="ADCS Attitude Error"/>
+      <Parameter name="ADCS_RATE" parameterTypeRef="ADCS_RATE_Type" shortDescription="ADCS Rate"/>
+      <Parameter name="ADCS_RW1_SPD" parameterTypeRef="ADCS_RW_Type" shortDescription="ADCS Reaction wheel 1 Speed"/>
+      <Parameter name="ADCS_RW2_SPD" parameterTypeRef="ADCS_RW_Type" shortDescription="ADCS Reaction wheel 2 Speed"/>
+      <Parameter name="ADCS_RW3_SPD" parameterTypeRef="ADCS_RW_Type" shortDescription="ADCS Reaction wheel 3 Speed"/>
+      <Parameter name="ADCS_MAG_X" parameterTypeRef="ADCS_MAG_Type" shortDescription="ADCS X-Direction (N) Magnetometer"/>
+      <Parameter name="ADCS_MAG_Y" parameterTypeRef="ADCS_MAG_Type" shortDescription="ADCS Y-Direction (E) Magnetometer"/>      
+      <Parameter name="ADCS_MAG_Z" parameterTypeRef="ADCS_MAG_Type" shortDescription="ADCS Z-Direction (Down) Magnetometer"/>
+      <Parameter name="ADCS_SUN_ANGLE" parameterTypeRef="ADCS_SUN_ANGLE_Type" shortDescription="ADCS Sun Angle"/>
+      <Parameter name="ADCS_ST_VALID" parameterTypeRef="ADCS_ST_VALID_Type" shortDescription="ADCS Star Tracking"/>      
+      <Parameter name="GNSS_FIX" parameterTypeRef="GNSS_FIX_Type" shortDescription="GNSS Fix Status"/>      
+      <Parameter name="GNSS_LAT" parameterTypeRef="GNSS_COORD_Type" shortDescription="GNSS Latitude"/>                  
+      <Parameter name="GNSS_LON" parameterTypeRef="GNSS_COORD_Type" shortDescription="GNSS Longitude"/>
+      <Parameter name="GNSS_ALT" parameterTypeRef="GNSS_ALT_Type" shortDescription="GNSS Altitude"/>
 
     </ParameterSet>
 
@@ -496,14 +598,35 @@
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>
-COM_UHF_RSSI
-COM_UHF_TEMP
-COM_SB_TX_ON
-COM_SB_TEMP
-COM_SB_BYTES_SENT
-COM_SB_XFER_IMG
-COM_SB_XFER_PCT
-COM_ANT_DEPLOYED
+
+      <SequenceContainer name="HK_ADCS" shortDescription="ADCS housekeeping, SID 2">
+        <EntryList>
+          <ParameterRefEntry parameterRef="ADCS_MODE"/>
+          <ParameterRefEntry parameterRef="ADCS_ATT_ERR"/>
+          <ParameterRefEntry parameterRef="ADCS_RATE"/>
+          <ParameterRefEntry parameterRef="ADCS_RW1_SPD"/>
+          <ParameterRefEntry parameterRef="ADCS_RW2_SPD"/>
+          <ParameterRefEntry parameterRef="ADCS_RW3_SPD"/>
+          <ParameterRefEntry parameterRef="ADCS_MAG_X"/>
+          <ParameterRefEntry parameterRef="ADCS_MAG_Y"/>
+          <ParameterRefEntry parameterRef="ADCS_MAG_Z"/>
+          <ParameterRefEntry parameterRef="ADCS_SUN_ANGLE"/>
+          <ParameterRefEntry parameterRef="ADCS_ST_VALID"/>
+          <ParameterRefEntry parameterRef="GNSS_FIX"/>
+          <ParameterRefEntry parameterRef="GNSS_LAT"/>
+          <ParameterRefEntry parameterRef="GNSS_LON"/>
+          <ParameterRefEntry parameterRef="GNSS_ALT"/>
+        </EntryList>
+        <BaseContainer containerRef="HK_Report">
+          <RestrictionCriteria>
+            <ComparisonList>
+              <Comparison parameterRef="CCSDS_APID" value="101"/>
+              <Comparison parameterRef="HK_SID" value="2"/>
+            </ComparisonList>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+
     </ContainerSet>
   </TelemetryMetaData>
 
