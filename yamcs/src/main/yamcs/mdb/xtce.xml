@@ -322,6 +322,90 @@
         </DefaultAlarm>
       </FloatParameterType>
 
+<!-- HK_CDHS parameter types  -->
+      <EnumeratedParameterType name="OBC_MODES_Type">
+        <UnitSet/><IntegerDataEncoding sizeInBits="8"/>
+        <EnumerationList>
+          <Enumeration value="0" label="DETUMBLE"/>
+          <Enumeration value="1" label="SAFE"/>
+          <Enumeration value="2" label="NOMINAL"/>
+          <Enumeration value="3" label="IMAGING"/>
+          <Enumeration value="4" label="DOWNLINK"/>
+        </EnumerationList>
+      </EnumeratedParameterType>
+      
+      <EnumeratedParameterType name="OBC_TIME_SOURCES_Type">
+        <UnitSet/><IntegerDataEncoding sizeInBits="8"/>
+        <EnumerationList>
+          <Enumeration value="0" label="GNSS"/>
+          <Enumeration value="1" label="FREE RUNNING"/>
+        </EnumerationList>
+      </EnumeratedParameterType>
+
+      <EnumeratedParameterType name="OBC_RESET_CAUSES_Type">
+        <UnitSet/><IntegerDataEncoding sizeInBits="8"/>
+        <EnumerationList>
+          <Enumeration value="0" label="POWER_ON"/>
+          <Enumeration value="1" label="WATCHDOG"/>
+          <Enumeration value="2" label="BROWNOUT"/>
+          <Enumeration value="3" label="COMMANDED"/>
+          <Enumeration value="4" label="EXCEPTION"/>
+        </EnumerationList>
+      </EnumeratedParameterType>
+
+      <EnumeratedParameterType name="OBC_STORE_STATUS_Type">
+        <UnitSet/><IntegerDataEncoding sizeInBits="8"/>
+        <EnumerationList>
+          <Enumeration value="0" label="DISABLED"/>
+          <Enumeration value="1" label="ENABLED"/>
+        </EnumerationList>
+      </EnumeratedParameterType>
+
+      <EnumeratedParameterType name="OBC_DUMP_STATE_Type">
+        <UnitSet/><IntegerDataEncoding sizeInBits="8"/>
+        <EnumerationList>
+          <Enumeration value="0" label="IDLE"/>
+          <Enumeration value="1" label="IN_PROGRESS"/>
+        </EnumerationList>
+      </EnumeratedParameterType>
+
+      <FloatParameterType name="OBC_STORE_FILL_Type">
+        <UnitSet><Unit>%</Unit></UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+        <DefaultAlarm>
+          <StaticAlarmRanges>
+            <WarningRange maxInclusive="90"/>
+            <CriticalRange maxInclusive="95"/>
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+      </FloatParameterType>
+      
+      <IntegerParameterType name="OBC_SECONDS_Type">
+        <UnitSet><Unit>s</Unit></UnitSet>
+        <IntegerDataEncoding sizeInBits="32" />
+      </IntegerParameterType>
+      
+      <FloatParameterType name="OBC_TEMP_Type">
+        <UnitSet><Unit>deg C</Unit></UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+        <DefaultAlarm>
+          <StaticAlarmRanges>
+            <WarningRange minInclusive="-10" maxInclusive="50"/>
+            <CriticalRange minInclusive="-20" maxInclusive="60"/>
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+      </FloatParameterType>
+
+      <FloatParameterType name="OBC_MEM_USED_Type">
+        <UnitSet><Unit>%</Unit></UnitSet>
+        <FloatDataEncoding sizeInBits="32"/>
+        <DefaultAlarm>
+          <StaticAlarmRanges>
+            <WarningRange maxInclusive="80"/>
+            <CriticalRange maxInclusive="95"/>
+          </StaticAlarmRanges>
+        </DefaultAlarm>
+      </FloatParameterType>
 
     </ParameterTypeSet>
 
@@ -403,6 +487,26 @@
       <Parameter name="GNSS_LAT" parameterTypeRef="GNSS_COORD_Type" shortDescription="GNSS Latitude"/>                  
       <Parameter name="GNSS_LON" parameterTypeRef="GNSS_COORD_Type" shortDescription="GNSS Longitude"/>
       <Parameter name="GNSS_ALT" parameterTypeRef="GNSS_ALT_Type" shortDescription="GNSS Altitude"/>
+
+      <!-- HK_CDHS parameters  -->
+      <Parameter name="OBC_MODE" parameterTypeRef="OBC_MODES_Type" shortDescription="OBC Mode"/>
+      <Parameter name="OBC_UPTIME" parameterTypeRef="OBC_SECONDS_Type" shortDescription="OBC Uptime"/>
+      <Parameter name="OBC_OBT" parameterTypeRef="OBC_SECONDS_Type" shortDescription="OBC Onboard Time"/>
+      <Parameter name="OBC_TIME_SRC" parameterTypeRef="OBC_TIME_SOURCES_Type" shortDescription="OBC Time Source"/>
+      <Parameter name="OBC_REBOOT_CNT" parameterTypeRef="uint16_t" shortDescription="OBC Reboot Count"/>
+      <Parameter name="OBC_RESET_CAUSE" parameterTypeRef="OBC_RESET_CAUSES_Type" shortDescription="OBC Reset Cause"/>
+      <Parameter name="OBC_TEMP" parameterTypeRef="OBC_TEMP_Type" shortDescription="OBC Temperature"/>
+      <Parameter name="OBC_MEM_USED" parameterTypeRef="OBC_MEM_USED_Type" shortDescription="Memory Used"/>      
+      <Parameter name="OBC_SCHED_COUNT" parameterTypeRef="uint16_t" shortDescription="Scheduled packets count"/>
+      <Parameter name="OBC_TC_ACC_COUNT" parameterTypeRef="uint16_t" shortDescription="TC packets accepted count"/>
+      <Parameter name="OBC_TC_REJ_COUNT" parameterTypeRef="uint16_t" shortDescription="TC packets rejected count"/>      
+      <Parameter name="OBC_STORE_HK_FILL" parameterTypeRef="OBC_STORE_FILL_Type" shortDescription="OBC Storage Housekeeping Fill"/>      
+      <Parameter name="OBC_STORE_HK_STATUS" parameterTypeRef="OBC_STORE_STATUS_Type" shortDescription="OBC Storage Housekeeping Status"/>                  
+      <Parameter name="OBC_STORE_HK_DUMP" parameterTypeRef="OBC_DUMP_STATE_Type" shortDescription="OBC Storage Housekeeping Dump"/>
+      <Parameter name="OBC_STORE_EVT_FILL" parameterTypeRef="OBC_STORE_FILL_Type" shortDescription="OBC Storage Event Fill"/>
+      <Parameter name="OBC_STORE_EVT_STATUS" parameterTypeRef="OBC_STORE_STATUS_Type" shortDescription="OBC Storage Event Status"/>
+      <Parameter name="OBC_STORE_EVT_DUMP" parameterTypeRef="OBC_DUMP_STATE_Type" shortDescription="OBC Storage Event Dump"/>
+
 
     </ParameterSet>
 
@@ -622,6 +726,36 @@
             <ComparisonList>
               <Comparison parameterRef="CCSDS_APID" value="101"/>
               <Comparison parameterRef="HK_SID" value="2"/>
+            </ComparisonList>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+
+      <SequenceContainer name="HK_CDHS" shortDescription="CDHS housekeeping, SID 3">
+        <EntryList>
+          <ParameterRefEntry parameterRef="OBC_MODE"/>
+          <ParameterRefEntry parameterRef="OBC_UPTIME"/>
+          <ParameterRefEntry parameterRef="OBC_OBT"/>
+          <ParameterRefEntry parameterRef="OBC_TIME_SRC"/>
+          <ParameterRefEntry parameterRef="OBC_REBOOT_CNT"/>
+          <ParameterRefEntry parameterRef="OBC_RESET_CAUSE"/>
+          <ParameterRefEntry parameterRef="OBC_TEMP"/>
+          <ParameterRefEntry parameterRef="OBC_MEM_USED"/>
+          <ParameterRefEntry parameterRef="OBC_SCHED_COUNT"/>
+          <ParameterRefEntry parameterRef="OBC_TC_ACC_COUNT"/>
+          <ParameterRefEntry parameterRef="OBC_TC_REJ_COUNT"/>
+          <ParameterRefEntry parameterRef="OBC_STORE_HK_FILL"/>
+          <ParameterRefEntry parameterRef="OBC_STORE_HK_STATUS"/>
+          <ParameterRefEntry parameterRef="OBC_STORE_HK_DUMP"/>
+          <ParameterRefEntry parameterRef="OBC_STORE_EVT_FILL"/>
+          <ParameterRefEntry parameterRef="OBC_STORE_EVT_STATUS"/>
+          <ParameterRefEntry parameterRef="OBC_STORE_EVT_DUMP"/>
+        </EntryList>
+        <BaseContainer containerRef="HK_Report">
+          <RestrictionCriteria>
+            <ComparisonList>
+              <Comparison parameterRef="CCSDS_APID" value="102"/>
+              <Comparison parameterRef="HK_SID" value="3"/>
             </ComparisonList>
           </RestrictionCriteria>
         </BaseContainer>

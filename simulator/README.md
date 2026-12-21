@@ -11,7 +11,7 @@ A Python program that behaves like the SpaceSicily-1 spacecraft. Yamcs talks to 
 | `link.py` | Claude | UDP sockets to Yamcs; `up` flag to simulate being out of contact |
 | `main.py` | Claude | Simulation clock and loop, speed factor |
 | `test_ccsds.py` | Claude | Checks for `ccsds.py` |
-| `obsw.py` | Andrea | Onboard software: PUS services, modes, housekeeping, FDIR |
+| `obsw.py` | Andrea | Onboard software: PUS services, modes, housekeeping, FDIR; its own state (mode, boot time, reboots, TC counters) reported in HK_CDHS |
 | `models/` | Andrea | Physics: orbit, power, attitude, thermal, comms, payload |
 | `models/orbit.py` | Andrea | SGP4 orbit from the ConOps elements; sunlit/eclipse (DE421), latitude, longitude, altitude |
 | `models/eps.py` | Andrea | Power: energy balance of solar array, load and battery; state of charge, current, voltage; unit switches |
@@ -19,6 +19,7 @@ A Python program that behaves like the SpaceSicily-1 spacecraft. Yamcs talks to 
 | `models/payload.py` | Andrea | Camera: power state from the EPS switch, detector temperature, image counters |
 | `models/comms.py` | Andrea | UHF and S-band: transmitter state from the EPS switch, transmitter temperature, transfer counters, antenna deployment |
 | `models/adcs.py` | Andrea | Attitude: mode, rates, reaction wheels, dipole magnetic field, sensor validity, GNSS position from the orbit |
+| `models/obc.py` | Andrea | Onboard computer temperature (the only physical value in HK_CDHS) |
 | `test_obsw.py`, `test_orbit.py`, `test_thermal.py`, `test_payload.py`, `test_comms.py`, `test_adcs.py` | Andrea | Checks without Yamcs |
 
 ## Run
@@ -29,7 +30,7 @@ python main.py                # real time
 python main.py --speed 60     # 1 simulated minute per real second
 ```
 
-Start Yamcs first. The simulator then answers TC_PING and sends HK_EPS and HK_ADCS (every 10 s), HK_COMMS and HK_PAYLOAD (every 30 s) and HK_THERMAL (every 60 s).
+Start Yamcs first. The simulator then answers TC_PING and sends all six housekeeping packets: HK_EPS and HK_ADCS every 10 s, HK_CDHS, HK_COMMS and HK_PAYLOAD every 30 s, HK_THERMAL every 60 s.
 
 ## Decisions taken in the plumbing
 
@@ -62,6 +63,11 @@ All models run on every simulation step with the step length `dt`; the onboard s
   - Magnetic field from a dipole model driven by the orbit latitude: north component `B0 cos(lat)`, down component `2 B0 sin(lat)`, east component 0, with B0 = 23 500 nT (Earth's equatorial surface field scaled to 550 km). Simplifications: the field is given in the local north-east-down frame, not the spacecraft body frame, and the magnetic axis is assumed aligned with the spin axis (it is tilted about 10 deg).
   - Star tracker solution and GNSS fix are valid exactly when their power switches (bits 2 and 3 of `EPS_SW_STATES`) are on.
   - GNSS latitude, longitude and altitude are copied from the orbit model. Attitude error (0.3 deg), Sun angle (5 deg) and reaction wheel speeds (+1500, -800, +300 rpm, signed 16-bit) are constants for now.
+- **Onboard computer** (`obc.py` and `obsw.py`): most of HK_CDHS describes the onboard software itself, so it comes from `obsw.py`, not from a physics model. Only the onboard computer temperature is modelled (first-order law: +30 C in sunlight, +15 C in eclipse, tau 1800 s).
+  - **Onboard time and uptime** are computed from two different starting points: onboard time (`OBC_OBT`) counts seconds since the mission epoch, 1 Jan 2026, the same counter as the CUC time in every packet header; uptime counts from the last boot. After a reboot, uptime returns to 0 while onboard time keeps counting, so timestamps stay correct.
+  - **Time source** is GNSS while the GNSS receiver has a fix, FREE_RUNNING otherwise.
+  - **TC counters**: a telecommand is counted as accepted at the PUS acceptance point (after all checks pass), whether or not the ground asked for the acceptance report; every TM[1,2] counts as rejected. Accepted + rejected = all telecommands received.
+  - Spacecraft mode NOMINAL, reboot count 0 and reset cause POWER_ON are fixed until the mode manager and reboot handling exist; memory, schedule and packet store values are placeholders until images, PUS 11 and PUS 15 are implemented. Enumerations are defined in `config.py` and mirrored exactly in the mission database.
 
 ## Yamcs side
 
@@ -76,4 +82,5 @@ The Yamcs project (`../yamcs`) uses Yamcs's built-in PUS packet preprocessor and
 - **Payload model** (19 Dec 2026): with the camera switched on, the detector warms from 15 C to 39.5 C in 20 minutes, matching `40 - 25 e^(-t/300)` (which puts the 30 C warning at about 4.6 minutes and the 35 C alarm at about 8 minutes). In Yamcs, the chart shows the same curve and the crossing raised a `PL_DET_TEMP` alarm. With the camera on, the load rises by 5 W. A normal imaging session (5 min per orbit in SS1-Power-Budget) ends just as the warning is reached.
 - **Communications model** (20 Dec 2026): with the S-band transmitter on for a 6-minute downlink, its temperature rises from 15 C to 46.2 C, matching `55 - 40 e^(-t/240)` (46.1 C); the 50 C warning would only be reached after about 8.3 minutes. The power load rises by 10 W, from 3.7 to 13.7 W. Checked in Yamcs.
 - **Attitude model** (20 Dec 2026): over one orbit the magnetic field matches the dipole formula: `MAG_Z` reaches +/-46 592 nT (formula 2 x 23 500 x sin 82.4 deg = 46 588 nT) and `MAG_X` falls from 23 500 nT over the equator to 3 088 nT at the orbit's highest latitude (formula 3 104 nT). GNSS altitude stays between 552 and 579 km, the range coming from the Earth's flattening (about 21 km equator to pole) and the small radius variations in the SGP4 orbit; it never approaches the 530 km warning. In Yamcs, `GNSS_LAT` swings between +82.4 and -82.4 deg half an orbit apart, `ADCS_MODE` shows SUN_POINT by name and reaction wheel 2 decodes as -800 rpm (signed two's complement).
-- **Bugs found by checking telemetry against predictions, all fixed**: a reversed bit order between the packed switch word and the load table (load was 6.8 W instead of 3.7 W, eclipse depth of discharge 10 % instead of 5.6 %); 1-bit database types for booleans sent as full bytes, so `EPS_SUNLIT` and `TH_HEATER_ON` always decoded as false (now 8 bits, matching `?` in `struct.pack`).
+- **Onboard computer and software state** (21 Dec 2026): at the simulation start `OBC_OBT` is 31 536 000 s, exactly 365 days after the mission epoch, and equals `PUS_OBT_Coarse` in the same packet's header (two independent paths to the same number). Uptime and onboard time stay consistent (uptime 15 420 s when onboard time is 31 551 420 s). Three pings from Yamcs give 3 accepted and 0 rejected; in `test_obsw.py` a good ping, a corrupted ping and an unsupported command give 1 accepted and 2 rejected. The time source reads GNSS with the receiver on and FREE_RUNNING after it is switched off. Mode, reset cause and packet store states are shown by name in Yamcs.
+- **Bugs found by checking telemetry against predictions, all fixed**: a reversed bit order between the packed switch word and the load table (load was 6.8 W instead of 3.7 W, eclipse depth of discharge 10 % instead of 5.6 %); 1-bit database types for booleans sent as full bytes, so `EPS_SUNLIT` and `TH_HEATER_ON` always decoded as false (now 8 bits, matching `?` in `struct.pack`); a copy-paste slip that advanced the payload's housekeeping due time inside the comms block, flooding HK_COMMS and starving HK_PAYLOAD; the time source computed once at start-up, before any model had run, so it always read FREE_RUNNING. The last one passed its first test because the test checked only the final state: tests of a change now check the value both before and after.

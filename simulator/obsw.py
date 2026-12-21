@@ -30,7 +30,25 @@ class OnboardSoftware:
         self._duetime_payload: datetime = config.SIM_START + timedelta(seconds=config.HK_OFFSET_S["HK_PAYLOAD"])
         self._duetime_comms:   datetime = config.SIM_START + timedelta(seconds=config.HK_OFFSET_S["HK_COMMS"])
         self._duetime_adcs:    datetime = config.SIM_START + timedelta(seconds=config.HK_OFFSET_S["HK_ADCS"])
-
+        self._duetime_cdhs:    datetime = config.SIM_START + timedelta(seconds=config.HK_OFFSET_S["HK_CDHS"])
+        self._boot_time:       datetime  = config.SIM_START
+        self.obc_mode:         int   = config.OBC_MODES["NOMINAL"]
+  
+        self.obc_time_src:     int = config.TIME_SOURCES["GNSS"] if self.sc.adcs.gnss_fix else config.TIME_SOURCES["FREE_RUNNING"]
+        self.obc_reboot_cnt:   int = 0
+        #self.sc.obc.obc_temp  --- obc temp from physical model
+        self.obc_reset_cause:  int = config.RESET_CAUSES["POWER_ON"]
+        self.obc_mem_used:     float = 0.0 #[%]
+        self.obc_sche_count:   int = 0
+        self.obc_tc_acc_count: int = 0
+        self.obc_tc_rej_count: int = 0
+        self.obc_store_hk_fill:     float = 0.0 #[%]
+        self.obc_store_hk_status:   int = config.STORE_STATUS["ENABLED"]
+        self.obc_store_hk_dump:     int = config.DUMP_STATE["IDLE"]
+        self.obc_store_evt_fill:    float = 0.0 #[%]
+        self.obc_store_evt_status:  int = config.STORE_STATUS["ENABLED"]
+        self.obc_store_evt_dump:    int = config.DUMP_STATE["IDLE"]
+        
 
 
     def handle_tc(self, raw: bytes, now: datetime) -> None:
@@ -46,12 +64,16 @@ class OnboardSoftware:
         except ccsds.TcError as err:
             data = err.request_id + struct.pack(">H", err.code)
             self._outbox.append(self.tm.build(config.APID["TC_VERIFICATION"],1, 2, data, now))
+            self.obc_tc_rej_count +=1
             return
 
         if (packet.service, packet.subtype) not in SUPPORTED:
             data=packet.request_id+struct.pack(">H", ccsds.TcError.UNKNOWN_COMMAND)
             self._outbox.append(self.tm.build(config.APID["TC_VERIFICATION"],1,2, data,now))
+            self.obc_tc_rej_count +=1
             return
+
+        self.obc_tc_acc_count +=1
         
         if packet.wants(ccsds.ACK_ACCEPTANCE):
             self._outbox.append(self.tm.build(config.APID["TC_VERIFICATION"],1, 1, packet.request_id, now))
@@ -63,16 +85,22 @@ class OnboardSoftware:
         if packet.wants(ccsds.ACK_COMPLETION):
             self._outbox.append( self.tm.build(config.APID["TC_VERIFICATION"],1, 7, packet.request_id, now))
            
+           
 
         
 
     def step(self, now: datetime, dt: float) -> None:
         """Called every tick after the models have advanced by dt seconds.
 
-        TODO (week 1): send HK_EPS (TM[3,25], SID 1) every 10 s.
-        Later: the other HK packets, mode manager, limit checks (PUS 12),
+        sends HK_EPS (TM[3,25], SID 1) every 10 s.
+        TBD: the other HK packets, mode manager, limit checks (PUS 12),
         event-actions (PUS 19), schedule (PUS 11), packet stores (PUS 15).
         """
+        self.obc_uptime = int((now - self._boot_time).total_seconds())
+        self.obc_obt = int((now - config.MISSION_EPOCH).total_seconds())
+        self.obc_time_src = config.TIME_SOURCES["GNSS"] if self.sc.adcs.gnss_fix else config.TIME_SOURCES["FREE_RUNNING"]
+        
+
         if now + timedelta(seconds=dt) >= self._duetime_eps:
             data = struct.pack(">B fffff ? f H B", config.HK_SID["HK_EPS"], 
                             self.sc.eps.batt_v, self.sc.eps.batt_i, self.sc.eps.batt_soc,
@@ -120,6 +148,31 @@ class OnboardSoftware:
                                       )
             self._outbox.append(self.tm.build(config.APID["HK_ADCS"],3,25,data_adcs,now))
             self._duetime_adcs += timedelta(seconds=config.HK_INTERVAL_S["HK_ADCS"])
+
+        
+        if now + timedelta(seconds=dt) >= self._duetime_cdhs:
+            data_cdhs = struct.pack(">B B I I B H B f f H H H f B B f B B", config.HK_SID["HK_CDHS"], 
+                                    self.obc_mode,
+                                    self.obc_uptime,
+                                    self.obc_obt,
+                                    self.obc_time_src,
+                                    self.obc_reboot_cnt,
+                                    self.obc_reset_cause,
+                                    self.sc.obc.obc_temp,
+                                    self.obc_mem_used,
+                                    self.obc_sche_count,
+                                    self.obc_tc_acc_count,
+                                    self.obc_tc_rej_count,
+                                    self.obc_store_hk_fill,
+                                    self.obc_store_hk_status,
+                                    self.obc_store_hk_dump,
+                                    self.obc_store_evt_fill,
+                                    self.obc_store_evt_status,
+                                    self.obc_store_evt_dump
+                                      )
+            self._outbox.append(self.tm.build(config.APID["HK_CDHS"],3,25,data_cdhs,now))
+            self._duetime_cdhs += timedelta(seconds=config.HK_INTERVAL_S["HK_CDHS"])
+
 
 
 

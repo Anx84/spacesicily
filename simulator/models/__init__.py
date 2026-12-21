@@ -7,7 +7,7 @@ they never build packets and never decide modes (that is the OBSW's job).
 from __future__ import annotations
 
 from datetime import datetime
-from models import orbit, thermal, eps, payload, comms, adcs
+from models import orbit, thermal, eps, payload, comms, adcs, obc
 
 
 class Spacecraft:
@@ -19,6 +19,7 @@ class Spacecraft:
         self.payload = payload.Payload()
         self.comms = comms.Comms()
         self.adcs = adcs.Adcs()
+        self.obc = obc.Obc()
         
 
         # TODO (week 1): self.eps = Eps(...)   -> models/eps.py, dummy values first
@@ -37,3 +38,4 @@ class Spacecraft:
         self.payload.step(now, dt, self.eps.sw_states)
         self.comms.step(now, dt, self.eps.sw_states)
         self.adcs.step(now, dt, self.eps.sw_states, self.orbit)
+        self.obc.step(now, dt, self.orbit.sunlit)

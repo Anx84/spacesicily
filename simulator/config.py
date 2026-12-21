@@ -88,3 +88,15 @@ ADCS_MODE = {
     "NADIR"    : 2
 }
 B0 = 23500 #nT                       # (Earth's field at the equator, scaled to 550 km)
+
+# --- CDHS model  -----------------------------------------------------
+OBC_MODES     = {"DETUMBLE": 0, "SAFE": 1, "NOMINAL": 2, "IMAGING": 3, "DOWNLINK": 4}
+TIME_SOURCES  = {"GNSS": 0, "FREE_RUNNING": 1}
+RESET_CAUSES  = {"POWER_ON": 0, "WATCHDOG": 1, "BROWNOUT": 2, "COMMANDED": 3, "EXCEPTION": 4}
+STORE_STATUS  = {"DISABLED": 0, "ENABLED": 1}
+DUMP_STATE    = {"IDLE": 0, "IN_PROGRESS": 1}
+
+
+OBC_EQ_TEMP_ECLIPSE = 15.0 # [C]
+OBC_EQ_TEMP_SUNLIT = 30.0 # [C]
+OBC_TAU = 1800 # [s]
