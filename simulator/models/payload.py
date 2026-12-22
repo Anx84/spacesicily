@@ -6,7 +6,7 @@ import config
 
 class Payload:
     def __init__(self) -> None:
-        self.camera_on = 0              # camera status [OFF when istance is first created]
+        self.camera_on: bool = 0              # camera status [OFF when istance is first created]
         self.det_temp: float = 15.0     # camera detector temperature [C]
         self.img_count: int = 0         # image taken counter
         self.last_img_id: int = 0       # id of last taken image

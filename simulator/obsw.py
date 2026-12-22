@@ -17,7 +17,8 @@ from models import Spacecraft
 
 # (service, subtype) pairs this onboard software can execute.
 SUPPORTED = {
-    (17, 1)   # TC_PING -> TM[17,2]
+    (17, 1),   # TC_PING -> TM[17,2]
+    (8, 1)     # TC_SET_MODE
 }
 
 class OnboardSoftware:
@@ -32,7 +33,7 @@ class OnboardSoftware:
         self._duetime_adcs:    datetime = config.SIM_START + timedelta(seconds=config.HK_OFFSET_S["HK_ADCS"])
         self._duetime_cdhs:    datetime = config.SIM_START + timedelta(seconds=config.HK_OFFSET_S["HK_CDHS"])
         self._boot_time:       datetime  = config.SIM_START
-        self.obc_mode:         int   = config.OBC_MODES["NOMINAL"]
+        self.obc_mode:         config.Mode   = config.Mode.NOMINAL
   
         self.obc_time_src:     int = config.TIME_SOURCES["GNSS"] if self.sc.adcs.gnss_fix else config.TIME_SOURCES["FREE_RUNNING"]
         self.obc_reboot_cnt:   int = 0
@@ -49,7 +50,42 @@ class OnboardSoftware:
         self.obc_store_evt_status:  int = config.STORE_STATUS["ENABLED"]
         self.obc_store_evt_dump:    int = config.DUMP_STATE["IDLE"]
         
+    def enter_mode(self, mode: config.Mode) -> None:
+        mask = config.SAT_MODE[mode]
+        for bit in (0, 1, 2, 3, 5):  # every switchable unit except the heater (bit 4)
+            self.sc.eps.set_switch(bit, bool((mask >> bit) & 1))
+        self.sc.adcs.mode = config.ADCS_MODE[config.SAT_ADCS_FROM_MODE[mode]]
+        self.obc_mode = mode
+    
+    def _send_verification(self, service: int, subtype: int, data: bytes, now: datetime) -> None:
+        self._outbox.append(self.tm.build(config.APID["TC_VERIFICATION"], service, subtype, data, now))
 
+    def _validate_function(self, packet: ccsds.TcPacket) -> int | None:
+        data = packet.app_data
+        if len(data) < 1 or data[0] not in config.FUNCTION_IDS.values():
+            return config.ACCEPTANCE_FAILURE_CODE["UNKNOWN_FUNCTION"]
+        if data[0] == config.FUNCTION_IDS["SET_MODE"]:
+            if len(data) != 2:
+                return config.ACCEPTANCE_FAILURE_CODE["INVALID_ARGUMENT"]
+            try:
+                target = config.Mode(data[1])
+            except ValueError:
+                return config.ACCEPTANCE_FAILURE_CODE["INVALID_ARGUMENT"]
+            if target == config.Mode.DETUMBLE:            # never a commandable target
+                return config.ACCEPTANCE_FAILURE_CODE["INVALID_ARGUMENT"]
+        return None
+
+    def _execute(self, packet: ccsds.TcPacket, now: datetime) -> int | None:
+        if (packet.service, packet.subtype) == (17, 1):
+            self._send_verification(17, 2, b"", now)
+            return None
+        if packet.service == 8 and packet.app_data[0] == config.FUNCTION_IDS["SET_MODE"]:
+            target = config.Mode(packet.app_data[1])
+            if target != self.obc_mode and target not in config.SET_MODE_ALLOWED[self.obc_mode]:
+                return config.COMPLETION_FAILURE_CODE["ILLEGAL_TRANSITION"]
+            self.enter_mode(target)
+            return None
+        return None
 
     def handle_tc(self, raw: bytes, now: datetime) -> None:
         """Called once for every TC received.
@@ -61,6 +97,7 @@ class OnboardSoftware:
         """
         try:
             packet = ccsds.parse_tc(raw, config.TC_APID)
+
         except ccsds.TcError as err:
             data = err.request_id + struct.pack(">H", err.code)
             self._outbox.append(self.tm.build(config.APID["TC_VERIFICATION"],1, 2, data, now))
@@ -73,19 +110,24 @@ class OnboardSoftware:
             self.obc_tc_rej_count +=1
             return
 
-        self.obc_tc_acc_count +=1
-        
+        if packet.service == 8:
+            code = self._validate_function(packet)
+            if code is not None:
+                self._send_verification(1, 2, packet.request_id + struct.pack(">H", code), now)
+                self.obc_tc_rej_count += 1
+                return
+
+        self.obc_tc_acc_count += 1
         if packet.wants(ccsds.ACK_ACCEPTANCE):
-            self._outbox.append(self.tm.build(config.APID["TC_VERIFICATION"],1, 1, packet.request_id, now))
+            self._send_verification(1, 1, packet.request_id, now)
 
-        if packet.service == 17 and packet.subtype == 1:
-            self._outbox.append(self.tm.build(config.APID["TC_VERIFICATION"],17, 2, b"",now))
+        failure = self._execute(packet, now)          # None = success
 
-
-        if packet.wants(ccsds.ACK_COMPLETION):
-            self._outbox.append( self.tm.build(config.APID["TC_VERIFICATION"],1, 7, packet.request_id, now))
-           
-           
+        if failure is not None:
+            self._send_verification(1, 8, packet.request_id + struct.pack(">H", failure), now)
+        elif packet.wants(ccsds.ACK_COMPLETION):
+            self._send_verification(1, 7, packet.request_id, now)
+                
 
         
 

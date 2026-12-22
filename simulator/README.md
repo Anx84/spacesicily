@@ -20,7 +20,7 @@ A Python program that behaves like the SpaceSicily-1 spacecraft. Yamcs talks to 
 | `models/comms.py` | Andrea | UHF and S-band: transmitter state from the EPS switch, transmitter temperature, transfer counters, antenna deployment |
 | `models/adcs.py` | Andrea | Attitude: mode, rates, reaction wheels, dipole magnetic field, sensor validity, GNSS position from the orbit |
 | `models/obc.py` | Andrea | Onboard computer temperature (the only physical value in HK_CDHS) |
-| `test_obsw.py`, `test_orbit.py`, `test_thermal.py`, `test_payload.py`, `test_comms.py`, `test_adcs.py` | Andrea | Checks without Yamcs |
+| `test_obsw.py`, `test_orbit.py`, `test_thermal.py`, `test_payload.py`, `test_comms.py`, `test_adcs.py`, `test_modes.py` | Andrea | Checks without Yamcs |
 
 ## Run
 
@@ -30,7 +30,7 @@ python main.py                # real time
 python main.py --speed 60     # 1 simulated minute per real second
 ```
 
-Start Yamcs first. The simulator then answers TC_PING and sends all six housekeeping packets: HK_EPS and HK_ADCS every 10 s, HK_CDHS, HK_COMMS and HK_PAYLOAD every 30 s, HK_THERMAL every 60 s.
+Start Yamcs first. The simulator then answers TC_PING and TC_SET_MODE and sends all six housekeeping packets: HK_EPS and HK_ADCS every 10 s, HK_CDHS, HK_COMMS and HK_PAYLOAD every 30 s, HK_THERMAL every 60 s.
 
 ## Decisions taken in the plumbing
 
@@ -39,8 +39,33 @@ Start Yamcs first. The simulator then answers TC_PING and sends all six housekee
 - **CRC**: CRC-16-CCITT (polynomial 0x1021, start 0xFFFF) on every packet, TM and TC.
 - **Sequence counts**: one 14-bit counter per APID. **Message type counter**: one per (service, subtype).
 - **TC APID**: 99. Not in the TM/TC list Issue 1.0; to add in Issue 1.1.
-- **TC rejection codes** (sent in TM[1,2]): 1 bad length, 2 bad CRC, 3 not a TC, 4 no secondary header, 5 wrong PUS version, 6 wrong APID, 7 unknown command.
+- **TC rejection codes** (sent in TM[1,2]): 1 bad length, 2 bad CRC, 3 not a TC, 4 no secondary header, 5 wrong PUS version, 6 wrong APID, 7 unknown command, 8 unknown function, 9 invalid argument. All acceptance failures share one numbering, so the ground can always tell them apart.
+- **TC completion failure codes** (sent in TM[1,8]), a separate list: 1 illegal transition.
+- **TC[8,1] "perform a function" layout**: application data = function ID (1 byte) followed by the function's arguments in a fixed order. SET_MODE has function ID 1 and one argument, the target mode (1 byte), so its data is exactly 2 bytes. Function IDs, this layout and the new failure codes are not in TM/TC list Issue 1.0; to add in Issue 1.1.
 - **Housekeeping scheduling**: each packet has its own interval and a phase offset (EPS 0 s, ADCS 2 s, CDHS 4 s, THERMAL 5 s, COMMS 6 s, PAYLOAD 8 s), so packets never all fire together. Delaying the first packet instead would not help: periodic packets realign every 60 s, and after a reboot the ground needs data at once.
+
+## Mode manager and command handling
+
+A spacecraft mode is a named configuration: which units are powered and how the spacecraft points (from SS1-Power-Budget and the ConOps). Entering a mode applies that configuration through the EPS switches and the ADCS mode; the battery heater stays under its thermostat in every mode.
+
+| Mode | Units on | Attitude |
+| --- | --- | --- |
+| SAFE | none (heater on thermostat) | SUN_POINT |
+| NOMINAL | star tracker, GNSS, wheels | SUN_POINT |
+| IMAGING | NOMINAL + camera | NADIR |
+| DOWNLINK | NOMINAL + S-band transmitter | SUN_POINT |
+
+Allowed `TC_SET_MODE` transitions (ConOps mode table): SAFE to NOMINAL only (by ground); NOMINAL to IMAGING, DOWNLINK or SAFE; IMAGING and DOWNLINK to NOMINAL or SAFE; DETUMBLE to SAFE. DETUMBLE is never a commandable target, and the database offers the operator only SAFE, NOMINAL, IMAGING and DOWNLINK. Modes are a Python `IntEnum` (`config.Mode`), so invalid values are rejected where commands enter the software and the rest of the code handles only valid modes.
+
+Every telecommand goes through the same stages:
+
+1. Format checks (`parse_tc`): failure gives TM[1,2].
+2. Supported service and subtype: failure gives TM[1,2] unknown command.
+3. Function and argument checks for service 8 (`_validate_function`): failure gives TM[1,2] unknown function or invalid argument.
+4. Accepted: counted in `OBC_TC_ACC_CNT`, TM[1,1] if the ground asked for it.
+5. Execution (`_execute`): a command that is valid but not executable in the current state, such as an illegal mode transition, fails with TM[1,8]; otherwise TM[1,7] if the ground asked for it.
+
+Failure reports (TM[1,2], TM[1,8]) are always sent; success reports follow the acknowledgement flags.
 
 ## Models
 
@@ -83,4 +108,5 @@ The Yamcs project (`../yamcs`) uses Yamcs's built-in PUS packet preprocessor and
 - **Communications model** (20 Dec 2026): with the S-band transmitter on for a 6-minute downlink, its temperature rises from 15 C to 46.2 C, matching `55 - 40 e^(-t/240)` (46.1 C); the 50 C warning would only be reached after about 8.3 minutes. The power load rises by 10 W, from 3.7 to 13.7 W. Checked in Yamcs.
 - **Attitude model** (20 Dec 2026): over one orbit the magnetic field matches the dipole formula: `MAG_Z` reaches +/-46 592 nT (formula 2 x 23 500 x sin 82.4 deg = 46 588 nT) and `MAG_X` falls from 23 500 nT over the equator to 3 088 nT at the orbit's highest latitude (formula 3 104 nT). GNSS altitude stays between 552 and 579 km, the range coming from the Earth's flattening (about 21 km equator to pole) and the small radius variations in the SGP4 orbit; it never approaches the 530 km warning. In Yamcs, `GNSS_LAT` swings between +82.4 and -82.4 deg half an orbit apart, `ADCS_MODE` shows SUN_POINT by name and reaction wheel 2 decodes as -800 rpm (signed two's complement).
 - **Onboard computer and software state** (21 Dec 2026): at the simulation start `OBC_OBT` is 31 536 000 s, exactly 365 days after the mission epoch, and equals `PUS_OBT_Coarse` in the same packet's header (two independent paths to the same number). Uptime and onboard time stay consistent (uptime 15 420 s when onboard time is 31 551 420 s). Three pings from Yamcs give 3 accepted and 0 rejected; in `test_obsw.py` a good ping, a corrupted ping and an unsupported command give 1 accepted and 2 rejected. The time source reads GNSS with the receiver on and FREE_RUNNING after it is switched off. Mode, reset cause and packet store states are shown by name in Yamcs.
+- **Mode manager** (22 Dec 2026): in `test_modes.py`, SET_MODE IMAGING gives TM[1,1] and TM[1,7] and the mode becomes IMAGING; DOWNLINK straight from IMAGING gives TM[1,1] and TM[1,8] code 1 (illegal transition) with the mode unchanged; an unknown function gives TM[1,2] code 8 and an invalid mode TM[1,2] code 9, both with the mode unchanged. Each report carries the request ID of its own command. In Yamcs, TC_SET_MODE offers the target mode as a list; IMAGING switches the camera on, the attitude to NADIR and the load to 8.7 W; the illegal transition produces a TM_1_8 decoded as ILLEGAL_TRANSITION; NOMINAL, SAFE and back to NOMINAL all execute.
 - **Bugs found by checking telemetry against predictions, all fixed**: a reversed bit order between the packed switch word and the load table (load was 6.8 W instead of 3.7 W, eclipse depth of discharge 10 % instead of 5.6 %); 1-bit database types for booleans sent as full bytes, so `EPS_SUNLIT` and `TH_HEATER_ON` always decoded as false (now 8 bits, matching `?` in `struct.pack`); a copy-paste slip that advanced the payload's housekeeping due time inside the comms block, flooding HK_COMMS and starving HK_PAYLOAD; the time source computed once at start-up, before any model had run, so it always read FREE_RUNNING. The last one passed its first test because the test checked only the final state: tests of a change now check the value both before and after.

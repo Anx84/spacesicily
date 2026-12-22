@@ -71,6 +71,15 @@
           <Enumeration value="5" label="BAD_PUS_VERSION"/>
           <Enumeration value="6" label="WRONG_APID"/>
           <Enumeration value="7" label="UNKNOWN_COMMAND"/>
+          <Enumeration value="8" label="UNKNOWN_FUNCTION"/>
+          <Enumeration value="9" label="INVALID_ARGUMENT"/>
+        </EnumerationList>
+      </EnumeratedParameterType>
+
+      <EnumeratedParameterType name="VER_CompletionFailure_Type">
+        <UnitSet/><IntegerDataEncoding sizeInBits="16"/>
+        <EnumerationList>
+          <Enumeration value="1" label="ILLEGAL_TRANSITION"/>
         </EnumerationList>
       </EnumeratedParameterType>
 
@@ -431,6 +440,8 @@
       <Parameter name="VER_TC_PacketID" parameterTypeRef="uint16_t" shortDescription="Request ID: version, type, flag, APID of the TC"/>
       <Parameter name="VER_TC_SeqControl" parameterTypeRef="uint16_t" shortDescription="Request ID: sequence flags and count of the TC"/>
       <Parameter name="VER_FailureCode" parameterTypeRef="VER_FailureCode_Type"/>
+      <Parameter name="VER_CompletionFailureCode" parameterTypeRef="VER_CompletionFailure_Type"/>
+      
       <!-- PUS 3 housekeeping -->
       <Parameter name="HK_SID" parameterTypeRef="uint8_t"/>
 
@@ -579,6 +590,14 @@
         <EntryList/>
         <BaseContainer containerRef="VERIF_Report">
           <RestrictionCriteria><Comparison parameterRef="PUS_Subtype" value="7"/></RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="TM_1_8" shortDescription="TC completion failure">
+        <EntryList>
+          <ParameterRefEntry parameterRef="VER_CompletionFailureCode"/>
+        </EntryList>
+        <BaseContainer containerRef="VERIF_Report">
+          <RestrictionCriteria><Comparison parameterRef="PUS_Subtype" value="8"/></RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>
 
@@ -798,6 +817,15 @@
         <UnitSet/><IntegerDataEncoding sizeInBits="4"/>
         <ValidRangeSet><ValidRange minInclusive="0" maxInclusive="15"/></ValidRangeSet>
       </IntegerArgumentType>
+      <EnumeratedArgumentType name="SET_MODE_Target_ArgType">
+        <UnitSet/><IntegerDataEncoding sizeInBits="8"/>
+        <EnumerationList>
+          <Enumeration value="1" label="SAFE"/>
+          <Enumeration value="2" label="NOMINAL"/>
+          <Enumeration value="3" label="IMAGING"/>
+          <Enumeration value="4" label="DOWNLINK"/>
+        </EnumerationList>
+      </EnumeratedArgumentType>
     </ArgumentTypeSet>
 
     <MetaCommandSet>
@@ -852,6 +880,24 @@
         </CommandContainer>
       </MetaCommand>
 
+      <MetaCommand name="PUS8_TC" abstract="true">
+        <BaseMetaCommand metaCommandRef="SS1_TC">
+          <ArgumentAssignmentList>
+            <ArgumentAssignment argumentName="PUS_Service" argumentValue="8"/>
+            <ArgumentAssignment argumentName="PUS_Subtype" argumentValue="1"/>
+          </ArgumentAssignmentList>
+        </BaseMetaCommand>
+        <ArgumentList>
+          <Argument name="FUNCTION_ID" argumentTypeRef="uint8_arg"/>
+        </ArgumentList>
+        <CommandContainer name="PUS8_TC">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="FUNCTION_ID"/>
+          </EntryList>
+          <BaseContainer containerRef="SS1_TC"/>
+        </CommandContainer>
+      </MetaCommand>
+
       <!-- *** ANDREA ***  TC_PING: child of SS1_TC that assigns PUS_Service 17 and
            PUS_Subtype 1, with no arguments of its own. The quickstart's "Reboot"
            command is the same pattern. -->
@@ -865,6 +911,23 @@
 				<CommandContainer name="TC_PING">
 					<EntryList />
 					<BaseContainer containerRef="SS1_TC" />
+				</CommandContainer>
+			</MetaCommand>
+      
+      <MetaCommand name="TC_SET_MODE">
+				<BaseMetaCommand metaCommandRef="PUS8_TC" >
+          <ArgumentAssignmentList>
+            <ArgumentAssignment argumentName="FUNCTION_ID" argumentValue="1"/>
+					</ArgumentAssignmentList>
+				</BaseMetaCommand>
+        <ArgumentList>
+          <Argument name="MODE" argumentTypeRef="SET_MODE_Target_ArgType"/>
+        </ArgumentList>
+				<CommandContainer name="TC_SET_MODE">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="MODE"/>
+          </EntryList>
+					<BaseContainer containerRef="PUS8_TC" />
 				</CommandContainer>
 			</MetaCommand>
       

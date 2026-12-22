@@ -5,6 +5,7 @@ Every number that is a mission decision lives here, so the rest of the code
 never hard-codes it. Values come from SS1-TMTC-List Issue 1.0 unless noted.
 """
 from datetime import datetime, timezone
+from enum import IntEnum
 
 # --- Link to Yamcs (same ports as the Yamcs quickstart project) -------------
 TM_HOST = "127.0.0.1"   # where Yamcs listens for telemetry
@@ -89,8 +90,17 @@ ADCS_MODE = {
 }
 B0 = 23500 #nT                       # (Earth's field at the equator, scaled to 550 km)
 
+# SAT MODE ENUM
+class Mode(IntEnum):
+    DETUMBLE = 0
+    SAFE     = 1
+    NOMINAL  = 2
+    IMAGING  = 3
+    DOWNLINK = 4
+
 # --- CDHS model  -----------------------------------------------------
-OBC_MODES     = {"DETUMBLE": 0, "SAFE": 1, "NOMINAL": 2, "IMAGING": 3, "DOWNLINK": 4}
+#OBC_MODES     = { Mode.DETUMBLE: 0, Mode.SAFE: 1, Mode.NOMINAL: 2, Mode.IMAGING: 3, Mode.DOWNLINK: 4}
+#Enum type already covers with e.g. int(Mode.SAFE)
 TIME_SOURCES  = {"GNSS": 0, "FREE_RUNNING": 1}
 RESET_CAUSES  = {"POWER_ON": 0, "WATCHDOG": 1, "BROWNOUT": 2, "COMMANDED": 3, "EXCEPTION": 4}
 STORE_STATUS  = {"DISABLED": 0, "ENABLED": 1}
@@ -100,3 +110,42 @@ DUMP_STATE    = {"IDLE": 0, "IN_PROGRESS": 1}
 OBC_EQ_TEMP_ECLIPSE = 15.0 # [C]
 OBC_EQ_TEMP_SUNLIT = 30.0 # [C]
 OBC_TAU = 1800 # [s]
+
+# --- Mode manager  -----------------------------------------------------
+
+SAT_MODE = {
+    # Unit power switches: wheels|heater|GNSS|star tracker|S-band|camera|
+    Mode.SAFE :    0b000000,
+    Mode.NOMINAL : 0b101100,
+    Mode.IMAGING : 0b101101,
+    Mode.DOWNLINK: 0b101110
+
+}
+
+SAT_ADCS_FROM_MODE = {
+    Mode.SAFE      : "SUN_POINT",
+    Mode.NOMINAL   : "SUN_POINT",
+    Mode.IMAGING   : "NADIR",
+    Mode.DOWNLINK  : "SUN_POINT"
+}
+
+SET_MODE_ALLOWED = {
+    Mode.SAFE    : {Mode.NOMINAL},
+    Mode.NOMINAL : {Mode.IMAGING, Mode.DOWNLINK, Mode.SAFE},
+    Mode.IMAGING : {Mode.NOMINAL, Mode.SAFE},
+    Mode.DOWNLINK: {Mode.NOMINAL, Mode.SAFE},
+    Mode.DETUMBLE: {Mode.SAFE}
+}
+
+FUNCTION_IDS = {
+    "SET_MODE": 1            
+}
+
+COMPLETION_FAILURE_CODE = {
+    "ILLEGAL_TRANSITION" : 1
+}
+
+ACCEPTANCE_FAILURE_CODE = {
+    "UNKNOWN_FUNCTION": 8,
+    "INVALID_ARGUMENT": 9,
+}

@@ -154,6 +154,8 @@ class TcError(Exception):
     BAD_PUS_VERSION = 5
     WRONG_APID = 6
     UNKNOWN_COMMAND = 7
+    UNKNOWN_FUNCTION = 8
+    INVALID_ARGUMENT = 9
 
     def __init__(self, code: int, message: str, request_id: bytes = b"\x00\x00\x00\x00"):
         super().__init__(message)
