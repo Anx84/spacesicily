@@ -2,6 +2,35 @@
 
 A Python program that behaves like the SpaceSicily-1 spacecraft. Yamcs talks to it over UDP exactly as it would talk to a ground station: telecommands in, telemetry out. Interface contract: SS1-TMTC-List Issue 1.0.
 
+## System map
+
+Every tick (0.1 s of real time) the simulator does the same four things: **commands in, physics, onboard software, telemetry out**.
+
+```mermaid
+flowchart LR
+  subgraph GROUND["Ground: Yamcs"]
+    OP["Operator sends a command"] --> MDBC["xtce.xml builds the bytes"]
+    MDBC --> POST["Command postprocessor:<br/>length, sequence count, CRC"]
+    PRE["Packet preprocessor:<br/>CRC check, CUC time"] --> MDBT["xtce.xml decodes:<br/>parameters, limits, alarms"]
+  end
+  subgraph SC["Spacecraft: simulator"]
+    S1["1 Commands in<br/>obsw.handle_tc"] --> S2["2 Physics<br/>spacecraft.step"]
+    S2 --> S3["3 Onboard software<br/>obsw.step"]
+    S3 --> S4["4 Telemetry out<br/>pop_tm, link.send"]
+  end
+  POST -- "UDP 10025" --> S1
+  S4 -- "UDP 10015" --> PRE
+```
+
+| Step | Where | What happens |
+| --- | --- | --- |
+| 1 Commands in | `obsw.handle_tc` | `parse_tc` checks the format; supported service and subtype; `_validate_function` checks service 8 data; accepted (TM[1,1]); `_execute` runs it (TM[1,7], or TM[1,8] if not executable now). Any rejection gives TM[1,2]. |
+| 2 Physics | `models/` | Orbit, then thermal, EPS, payload, comms, ADCS, OBC. The mode's switch word drives power and temperatures. |
+| 3 Onboard software | `obsw.step` | Each housekeeping packet that is due is packed (TM[3,25]). Battery protection and events will run here. |
+| 4 Telemetry out | `pop_tm`, `link.send` | Queued packets go to Yamcs; `ccsds.TmBuilder` adds headers, CUC time, sequence counts and CRC. |
+
+Each file has one job: `ccsds.py` is the language (bytes and packets), `models/` the physics (what the spacecraft is), `obsw.py` the brain (what it decides), `config.py` the numbers, and `xtce.xml` the dictionary the ground uses to read and write the same packets.
+
 ## Files
 
 | File | Who | What it does |
