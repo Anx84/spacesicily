@@ -80,6 +80,8 @@
         <UnitSet/><IntegerDataEncoding sizeInBits="16"/>
         <EnumerationList>
           <Enumeration value="1" label="ILLEGAL_TRANSITION"/>
+          <Enumeration value="2" label="POWER_INHIBIT"/>
+          <Enumeration value="3" label="BATTERY_LOW"/>
         </EnumerationList>
       </EnumeratedParameterType>
 
@@ -416,10 +418,26 @@
         </DefaultAlarm>
       </FloatParameterType>
 
+<!-- EVENTS parameter types  -->    
+      <EnumeratedParameterType name="EV_ID_Type">
+        <UnitSet/><IntegerDataEncoding sizeInBits="16"/>
+        <EnumerationList>
+          <Enumeration value="1" label="EV_SAFE_ENTRY"/>
+          <Enumeration value="2" label="EV_PAYLOAD_OFF"/>
+        </EnumerationList>
+      </EnumeratedParameterType>
+
+      <FloatParameterType name="EV_VALUE_Type">
+        <UnitSet/>
+        <FloatDataEncoding sizeInBits="32"/>
+      </FloatParameterType>
+
+
+
     </ParameterTypeSet>
 
     <ParameterSet>
-      <!-- CCSDS primary header -->
+<!-- CCSDS primary header -->
       <Parameter name="CCSDS_Version" parameterTypeRef="CCSDS_Version_Type"/>
       <Parameter name="CCSDS_Type" parameterTypeRef="CCSDS_Type_Type"/>
       <Parameter name="CCSDS_SecHdrFlag" parameterTypeRef="CCSDS_SecHdrFlag_Type"/>
@@ -427,7 +445,7 @@
       <Parameter name="CCSDS_GroupFlags" parameterTypeRef="CCSDS_GroupFlags_Type"/>
       <Parameter name="CCSDS_SeqCount" parameterTypeRef="CCSDS_SeqCount_Type"/>
       <Parameter name="CCSDS_Length" parameterTypeRef="uint16_t"/>
-      <!-- PUS-C TM secondary header -->
+<!-- PUS-C TM secondary header -->
       <Parameter name="PUS_Version" parameterTypeRef="uint4_t"/>
       <Parameter name="PUS_TimeRefStatus" parameterTypeRef="uint4_t"/>
       <Parameter name="PUS_Service" parameterTypeRef="uint8_t"/>
@@ -436,16 +454,16 @@
       <Parameter name="PUS_DestinationID" parameterTypeRef="uint16_t"/>
       <Parameter name="PUS_OBT_Coarse" parameterTypeRef="uint32_t" shortDescription="Onboard time, seconds since 2026-01-01"/>
       <Parameter name="PUS_OBT_Fine" parameterTypeRef="uint16_t" shortDescription="Onboard time, 1/65536 s"/>
-      <!-- PUS 1 verification reports -->
+<!-- PUS 1 verification reports -->
       <Parameter name="VER_TC_PacketID" parameterTypeRef="uint16_t" shortDescription="Request ID: version, type, flag, APID of the TC"/>
       <Parameter name="VER_TC_SeqControl" parameterTypeRef="uint16_t" shortDescription="Request ID: sequence flags and count of the TC"/>
       <Parameter name="VER_FailureCode" parameterTypeRef="VER_FailureCode_Type"/>
       <Parameter name="VER_CompletionFailureCode" parameterTypeRef="VER_CompletionFailure_Type"/>
       
-      <!-- PUS 3 housekeeping -->
+<!-- PUS 3 housekeeping -->
       <Parameter name="HK_SID" parameterTypeRef="uint8_t"/>
 
-      <!-- HK_EPS parameters go here, one per TM/TC list row -->
+<!-- HK_EPS parameters go here, one per TM/TC list row -->
       <Parameter name="EPS_BATT_V" parameterTypeRef="EPS_BATT_V_Type" shortDescription="Battery voltage"/>
       <Parameter name="EPS_BATT_I" parameterTypeRef="EPS_BATT_I_Type" shortDescription="Battery current"/>
       <Parameter name="EPS_BATT_SOC" parameterTypeRef="EPS_BATT_SOC_Type" shortDescription="Battery SOC"/>
@@ -462,17 +480,17 @@
       <Parameter name="EPS_SW_CAMERA" parameterTypeRef="EPS_SWITCH_Type" shortDescription="Camera SW"/>
       <Parameter name="EPS_LCL_TRIPS" parameterTypeRef="EPS_LCL_TRIPS_Type" shortDescription="Current Trip Count"/>
 
-      <!-- HK_THERMAL parameters  -->
+<!-- HK_THERMAL parameters  -->
       <Parameter name="TH_PANEL_T" parameterTypeRef="TH_PANEL_T_Type" shortDescription="Solar array temperature"/>
       <Parameter name="TH_HEATER_ON" parameterTypeRef="TH_HEATER_Type" shortDescription="Internal Heater State"/>
 
-      <!-- HK_PAYLOAD parameters  -->
+<!-- HK_PAYLOAD parameters  -->
       <Parameter name="PL_CAM_ON" parameterTypeRef="PL_CAMERA_Type" shortDescription="Camera state"/>
       <Parameter name="PL_DET_TEMP" parameterTypeRef="PL_DET_T_Type" shortDescription="Detector temperature"/>
       <Parameter name="PL_IMG_COUNT" parameterTypeRef="uint16_t" shortDescription="Image count"/>
       <Parameter name="PL_LAST_IMG_ID" parameterTypeRef="uint32_t" shortDescription="Last image ID"/>
 
-      <!-- HK_COMMS parameters  -->
+<!-- HK_COMMS parameters  -->
       <Parameter name="COM_UHF_RSSI" parameterTypeRef="COM_UHF_RSSI_Type" shortDescription="UHF signal strength"/>
       <Parameter name="COM_UHF_TEMP" parameterTypeRef="COM_UHF_TEMP_Type" shortDescription="UHF Temperature"/>
       <Parameter name="COM_SB_TX_ON" parameterTypeRef="COM_SB_TX_ON_Type" shortDescription="S-Band Status"/>
@@ -482,7 +500,7 @@
       <Parameter name="COM_SB_XFER_PCT" parameterTypeRef="COM_SB_XFER_PCT_Type" shortDescription="Percentage of image being downloaded"/>
       <Parameter name="COM_ANT_DEPLOYED" parameterTypeRef="COM_ANT_DEPLOYED_Type" shortDescription="UHF Antenna Status"/>
 
-      <!-- HK_ADCS parameters  -->
+<!-- HK_ADCS parameters  -->
       <Parameter name="ADCS_MODE" parameterTypeRef="ADCS_MODE_Type" shortDescription="ADCS Mode"/>
       <Parameter name="ADCS_ATT_ERR" parameterTypeRef="ADCS_ATT_ERR_Type" shortDescription="ADCS Attitude Error"/>
       <Parameter name="ADCS_RATE" parameterTypeRef="ADCS_RATE_Type" shortDescription="ADCS Rate"/>
@@ -499,7 +517,7 @@
       <Parameter name="GNSS_LON" parameterTypeRef="GNSS_COORD_Type" shortDescription="GNSS Longitude"/>
       <Parameter name="GNSS_ALT" parameterTypeRef="GNSS_ALT_Type" shortDescription="GNSS Altitude"/>
 
-      <!-- HK_CDHS parameters  -->
+<!-- HK_CDHS parameters  -->
       <Parameter name="OBC_MODE" parameterTypeRef="OBC_MODES_Type" shortDescription="OBC Mode"/>
       <Parameter name="OBC_UPTIME" parameterTypeRef="OBC_SECONDS_Type" shortDescription="OBC Uptime"/>
       <Parameter name="OBC_OBT" parameterTypeRef="OBC_SECONDS_Type" shortDescription="OBC Onboard Time"/>
@@ -517,6 +535,9 @@
       <Parameter name="OBC_STORE_EVT_FILL" parameterTypeRef="OBC_STORE_FILL_Type" shortDescription="OBC Storage Event Fill"/>
       <Parameter name="OBC_STORE_EVT_STATUS" parameterTypeRef="OBC_STORE_STATUS_Type" shortDescription="OBC Storage Event Status"/>
       <Parameter name="OBC_STORE_EVT_DUMP" parameterTypeRef="OBC_DUMP_STATE_Type" shortDescription="OBC Storage Event Dump"/>
+<!-- EVENTS parameters  -->
+      <Parameter name="EV_ID" parameterTypeRef="EV_ID_Type" shortDescription="Event ID"/>
+      <Parameter name="EV_VALUE" parameterTypeRef="EV_VALUE_Type" shortDescription="Event Value"/>
 
 
     </ParameterSet>
@@ -632,6 +653,22 @@
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>
+
+      <!-- EVENT container child of PUS-TM-->
+      <SequenceContainer name="EVENT_Report" shortDescription="Event Report">
+          <EntryList>
+          <ParameterRefEntry parameterRef="EV_ID"/>
+          <ParameterRefEntry parameterRef="EV_VALUE"/>
+        </EntryList>
+        <BaseContainer containerRef="PUS_TM">
+          <RestrictionCriteria>
+            <ComparisonList>
+              <Comparison parameterRef="CCSDS_APID" value="110"/>
+              <Comparison parameterRef="PUS_Service" value="5"/>
+            </ComparisonList>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
  
       <!-- HK_EPS: child of HK_Report, restricted to APID 100 and HK_SID 1,
             entries in TM/TC list order (same order as the struct.pack in obsw.py).
@@ -663,6 +700,7 @@
           </RestrictionCriteria>
         </BaseContainer>
       </SequenceContainer>
+           
            <!-- HK_THERMAL: child of HK_Report, restricted to APID 105 and HK_SID 6,
             entries in TM/TC list order (same order as the struct.pack in obsw.py).
              -->

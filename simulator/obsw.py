@@ -49,6 +49,7 @@ class OnboardSoftware:
         self.obc_store_evt_fill:    float = 0.0 #[%]
         self.obc_store_evt_status:  int = config.STORE_STATUS["ENABLED"]
         self.obc_store_evt_dump:    int = config.DUMP_STATE["IDLE"]
+        self._payload_inhibited:    bool= False
         
     def enter_mode(self, mode: config.Mode) -> None:
         mask = config.SAT_MODE[mode]
@@ -59,6 +60,11 @@ class OnboardSoftware:
     
     def _send_verification(self, service: int, subtype: int, data: bytes, now: datetime) -> None:
         self._outbox.append(self.tm.build(config.APID["TC_VERIFICATION"], service, subtype, data, now))
+
+    def _send_event(self, name: str, value: float, now: datetime) -> None:
+        event_id, subtype = config.EVENTS[name]
+        data = struct.pack(">H f", event_id, value)
+        self._outbox.append(self.tm.build(config.APID["EVENTS"], 5, subtype, data, now))
 
     def _validate_function(self, packet: ccsds.TcPacket) -> int | None:
         data = packet.app_data
@@ -83,6 +89,11 @@ class OnboardSoftware:
             target = config.Mode(packet.app_data[1])
             if target != self.obc_mode and target not in config.SET_MODE_ALLOWED[self.obc_mode]:
                 return config.COMPLETION_FAILURE_CODE["ILLEGAL_TRANSITION"]
+            if (target == config.Mode.IMAGING or target == config.Mode.DOWNLINK) and self._payload_inhibited:
+                return config.COMPLETION_FAILURE_CODE["POWER_INHIBIT"]
+            if target == config.Mode.NOMINAL and self.obc_mode == config.Mode.SAFE and (
+                self.sc.eps.batt_soc <config.SAFE_EXIT_MIN_SOC):
+                return config.COMPLETION_FAILURE_CODE["BATTERY_LOW"]
             self.enter_mode(target)
             return None
         return None
@@ -138,6 +149,24 @@ class OnboardSoftware:
         TBD: the other HK packets, mode manager, limit checks (PUS 12),
         event-actions (PUS 19), schedule (PUS 11), packet stores (PUS 15).
         """
+        # Battery management logic
+        soc = self.sc.eps.batt_soc
+        if soc < config.FDIR_PAYLOAD_OFF_SOC and not self._payload_inhibited:
+            self.sc.eps.set_switch(0, False)
+            self.sc.eps.set_switch(1, False)
+            if self.obc_mode == int(config.Mode.IMAGING) or self.obc_mode == int(config.Mode.DOWNLINK):
+                self.enter_mode(config.Mode.NOMINAL)
+            self._payload_inhibited = True
+            self._send_event("EV_PAYLOAD_OFF", soc, now)
+        
+        if soc > config.FDIR_PAYLOAD_RELEASE_SOC and self._payload_inhibited:
+            self._payload_inhibited = False
+
+        if soc < config.FDIR_SAFE_SOC and self.obc_mode != config.Mode.SAFE:
+            self.enter_mode(config.Mode.SAFE)
+            self._send_event("EV_SAFE_ENTRY", soc, now)
+
+
         self.obc_uptime = int((now - self._boot_time).total_seconds())
         self.obc_obt = int((now - config.MISSION_EPOCH).total_seconds())
         self.obc_time_src = config.TIME_SOURCES["GNSS"] if self.sc.adcs.gnss_fix else config.TIME_SOURCES["FREE_RUNNING"]

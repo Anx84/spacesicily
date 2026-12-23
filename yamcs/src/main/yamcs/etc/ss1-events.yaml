@@ -1,0 +1,4 @@
+- eventId: EV_PAYLOAD_OFF
+  template: "FDIR: payload switched off, battery SoC {EV_VALUE; %.1f} %"
+- eventId: EV_SAFE_ENTRY
+  template: "FDIR: SAFE mode entered, battery SoC {EV_VALUE; %.1f} %"

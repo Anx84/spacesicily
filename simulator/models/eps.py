@@ -23,6 +23,7 @@ class Eps:
         self.pwr_cons: float = 6.0      # Power consumption [W]
         self.sw_states: int = 0b101100  # Unit power switches: wheels|heater|GNSS|star tracker|S-band|camera|
         self.lcl_trips: int = 0         # Current limiter trips since reset   
+        self.sa_factor: float= 1.0      # Failure injection
         
 
 
@@ -45,9 +46,9 @@ class Eps:
             if (self.sw_states >> bit) & 1
         )
         if sunlit and self.batt_soc<100.0:
-            P_sa = config.SA_POWER_SUNLIT #[W]
+            P_sa = config.SA_POWER_SUNLIT*self.sa_factor #[W]
         elif sunlit and self.batt_soc>= 100.0:
-            P_sa = P_load
+            P_sa = min(P_load, config.SA_POWER_SUNLIT * self.sa_factor)
         else:
             P_sa = 0.0 #[W]
         

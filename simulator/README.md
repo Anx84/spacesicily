@@ -26,7 +26,7 @@ flowchart LR
 | --- | --- | --- |
 | 1 Commands in | `obsw.handle_tc` | `parse_tc` checks the format; supported service and subtype; `_validate_function` checks service 8 data; accepted (TM[1,1]); `_execute` runs it (TM[1,7], or TM[1,8] if not executable now). Any rejection gives TM[1,2]. |
 | 2 Physics | `models/` | Orbit, then thermal, EPS, payload, comms, ADCS, OBC. The mode's switch word drives power and temperatures. |
-| 3 Onboard software | `obsw.step` | Each housekeeping packet that is due is packed (TM[3,25]). Battery protection and events will run here. |
+| 3 Onboard software | `obsw.step` | Battery protection first (FDIR: may switch units off, change mode and send an event, TM[5,x]), then each housekeeping packet that is due is packed (TM[3,25]), so the same tick already reports the new state. |
 | 4 Telemetry out | `pop_tm`, `link.send` | Queued packets go to Yamcs; `ccsds.TmBuilder` adds headers, CUC time, sequence counts and CRC. |
 
 Each file has one job: `ccsds.py` is the language (bytes and packets), `models/` the physics (what the spacecraft is), `obsw.py` the brain (what it decides), `config.py` the numbers, and `xtce.xml` the dictionary the ground uses to read and write the same packets.
@@ -38,7 +38,7 @@ Each file has one job: `ccsds.py` is the language (bytes and packets), `models/`
 | `config.py` | shared | Ports, APIDs, SIDs, housekeeping rates and offsets, mission epoch, simulation start, power and thermal model constants |
 | `ccsds.py` | Claude | Builds TM packets and checks/decodes TC packets: CCSDS primary header, PUS-C secondary header, CUC time, CRC |
 | `link.py` | Claude | UDP sockets to Yamcs; `up` flag to simulate being out of contact |
-| `main.py` | Claude | Simulation clock and loop, speed factor |
+| `main.py` | Claude | Simulation clock and loop, speed factor, failure injection (`--sa-fail`, `--sa-restore`) |
 | `test_ccsds.py` | Claude | Checks for `ccsds.py` |
 | `obsw.py` | Andrea | Onboard software: PUS services, modes, housekeeping, FDIR; its own state (mode, boot time, reboots, TC counters) reported in HK_CDHS |
 | `models/` | Andrea | Physics: orbit, power, attitude, thermal, comms, payload |
@@ -49,7 +49,7 @@ Each file has one job: `ccsds.py` is the language (bytes and packets), `models/`
 | `models/comms.py` | Andrea | UHF and S-band: transmitter state from the EPS switch, transmitter temperature, transfer counters, antenna deployment |
 | `models/adcs.py` | Andrea | Attitude: mode, rates, reaction wheels, dipole magnetic field, sensor validity, GNSS position from the orbit |
 | `models/obc.py` | Andrea | Onboard computer temperature (the only physical value in HK_CDHS) |
-| `test_obsw.py`, `test_orbit.py`, `test_thermal.py`, `test_payload.py`, `test_comms.py`, `test_adcs.py`, `test_modes.py` | Andrea | Checks without Yamcs |
+| `test_obsw.py`, `test_orbit.py`, `test_thermal.py`, `test_payload.py`, `test_comms.py`, `test_adcs.py`, `test_modes.py`, `test_fdir.py`, `test_failure.py` | Andrea | Checks without Yamcs |
 
 ## Run
 
@@ -57,6 +57,8 @@ Each file has one job: `ccsds.py` is the language (bytes and packets), `models/`
 python test_ccsds.py          # all lines must say ok
 python main.py                # real time
 python main.py --speed 60     # 1 simulated minute per real second
+python main.py --speed 30 --sa-fail 5 0 --sa-restore 130
+                              # solar array lost 5 sim minutes after start, repaired at 130
 ```
 
 Start Yamcs first. The simulator then answers TC_PING and TC_SET_MODE and sends all six housekeeping packets: HK_EPS and HK_ADCS every 10 s, HK_CDHS, HK_COMMS and HK_PAYLOAD every 30 s, HK_THERMAL every 60 s.
@@ -69,7 +71,8 @@ Start Yamcs first. The simulator then answers TC_PING and TC_SET_MODE and sends 
 - **Sequence counts**: one 14-bit counter per APID. **Message type counter**: one per (service, subtype).
 - **TC APID**: 99. Not in the TM/TC list Issue 1.0; to add in Issue 1.1.
 - **TC rejection codes** (sent in TM[1,2]): 1 bad length, 2 bad CRC, 3 not a TC, 4 no secondary header, 5 wrong PUS version, 6 wrong APID, 7 unknown command, 8 unknown function, 9 invalid argument. All acceptance failures share one numbering, so the ground can always tell them apart.
-- **TC completion failure codes** (sent in TM[1,8]), a separate list: 1 illegal transition.
+- **TC completion failure codes** (sent in TM[1,8]), a separate list: 1 illegal transition, 2 power inhibit (payload mode requested while the payload is inhibited), 3 battery low (SAFE to NOMINAL below 90 % charge).
+- **Event reports** (TM[5,x], APID 110): the subtype is the severity (1 informative, 2 low, 3 medium, 4 high); data = event ID (2 bytes) + one value (32-bit float), whose meaning depends on the event. Event IDs: 1 SAFE entry (high), 2 payload off (medium); both carry the state of charge in %. Not in TM/TC list Issue 1.0; to add in Issue 1.1.
 - **TC[8,1] "perform a function" layout**: application data = function ID (1 byte) followed by the function's arguments in a fixed order. SET_MODE has function ID 1 and one argument, the target mode (1 byte), so its data is exactly 2 bytes. Function IDs, this layout and the new failure codes are not in TM/TC list Issue 1.0; to add in Issue 1.1.
 - **Housekeeping scheduling**: each packet has its own interval and a phase offset (EPS 0 s, ADCS 2 s, CDHS 4 s, THERMAL 5 s, COMMS 6 s, PAYLOAD 8 s), so packets never all fire together. Delaying the first packet instead would not help: periodic packets realign every 60 s, and after a reboot the ground needs data at once.
 
@@ -96,6 +99,30 @@ Every telecommand goes through the same stages:
 
 Failure reports (TM[1,2], TM[1,8]) are always sent; success reports follow the acknowledgement flags.
 
+## Battery protection (FDIR)
+
+The onboard software protects the battery by itself, without waiting for a ground contact (most of the orbit is out of contact). At the start of every `obsw.step` it reads the state of charge and reacts **once** per threshold crossing:
+
+| Charge | Onboard reaction | Report |
+| --- | --- | --- |
+| below 80 % | camera and S-band off; IMAGING or DOWNLINK fall back to NOMINAL; payload modes inhibited | event 2 PAYLOAD_OFF, medium severity |
+| above 85 % again | payload inhibit lifted (silently) | none |
+| below 70 % | SAFE mode (everything off except the heater thermostat) | event 1 SAFE_ENTRY, high severity |
+
+Thresholds come from SS1-Power-Budget and are in `config.py`. Design decisions:
+
+- **Hysteresis on the payload inhibit** (off at 80 %, released at 85 %): not in the power budget, added here. Without it, a charge hovering around 80 % would switch the payload off and on every few seconds and flood the ground with events; same reasoning as the heater thermostat.
+- **Once per crossing**: each reaction is guarded by its own state (inhibit flag, "not already SAFE"), so a battery that stays low gives one event, not one per tick.
+- **No automatic exit from SAFE**, as in the ConOps: only the ground brings the spacecraft out, and the software refuses to do it too early.
+- **Command constraints**: the protection would be pointless if a command could undo it at once. `TC_SET_MODE` IMAGING or DOWNLINK while the payload is inhibited fails with TM[1,8] power inhibit; SAFE to NOMINAL below 90 % fails with TM[1,8] battery low (the minimum part of the ConOps "health check" before leaving SAFE). An illegal transition still reports illegal transition first, whatever the battery.
+- Checks compare the **spacecraft** mode (`obsw.obc_mode`, `config.Mode`), never the attitude mode: both are small integers and SAFE (1) has the same number as SUN_POINT (1). See the bug list.
+
+## Failure injection
+
+`main.py --sa-fail MINUTES FACTOR` multiplies the solar array power by `FACTOR` from `MINUTES` of simulated time on (0 = total loss, 0.3 = lost strings or a stuck panel); `--sa-restore MINUTES` sets it back to 1. The factor (`eps.sa_factor`) lives only in the simulator: the onboard software never reads it and, like a real one, sees only the effects (array power, battery current, state of charge). FDIR works from symptoms, not causes.
+
+Break-even: per orbit the array gives 11.0 W x 61.35 sunlit min = 11.25 Wh x factor, and NOMINAL uses 3.7 W x 95.65 min = 5.90 Wh (6.12 Wh with the heater's 8.8 min). Below a factor of about **0.52** (0.54 with the heater) the spacecraft loses energy every orbit even in NOMINAL: slowly, but it will end in SAFE.
+
 ## Models
 
 All models run on every simulation step with the step length `dt`; the onboard software samples them on its own housekeeping schedule. Models never build packets or decide modes.
@@ -121,11 +148,14 @@ All models run on every simulation step with the step length `dt`; the onboard s
   - **Onboard time and uptime** are computed from two different starting points: onboard time (`OBC_OBT`) counts seconds since the mission epoch, 1 Jan 2026, the same counter as the CUC time in every packet header; uptime counts from the last boot. After a reboot, uptime returns to 0 while onboard time keeps counting, so timestamps stay correct.
   - **Time source** is GNSS while the GNSS receiver has a fix, FREE_RUNNING otherwise.
   - **TC counters**: a telecommand is counted as accepted at the PUS acceptance point (after all checks pass), whether or not the ground asked for the acceptance report; every TM[1,2] counts as rejected. Accepted + rejected = all telecommands received.
-  - Spacecraft mode NOMINAL, reboot count 0 and reset cause POWER_ON are fixed until the mode manager and reboot handling exist; memory, schedule and packet store values are placeholders until images, PUS 11 and PUS 15 are implemented. Enumerations are defined in `config.py` and mirrored exactly in the mission database.
+  - The spacecraft mode in HK_CDHS is the mode manager's (`obsw.obc_mode`). Reboot count 0 and reset cause POWER_ON are fixed until reboot handling exists; memory, schedule and packet store values are placeholders until images, PUS 11 and PUS 15 are implemented. Enumerations are defined in `config.py` and mirrored exactly in the mission database.
 
 ## Yamcs side
 
 The Yamcs project (`../yamcs`) uses Yamcs's built-in PUS packet preprocessor and command postprocessor: packet times come from the spacecraft (CUC, implicit P-field 0x2E, epoch 2026-01-01) and CRCs are checked and added. The mission database is `yamcs/src/main/yamcs/mdb/xtce.xml`.
+
+- **Event reports** are decoded into `EV_ID` (enumeration) and `EV_VALUE` by the `EVENT_Report` container. Yamcs's `PusEventDecoder` service also turns each one into a Yamcs event on the Events page: the event name comes from `EV_ID`, the message from a template in `etc/ss1-events.yaml` (for example "FDIR: SAFE mode entered, battery SoC 70.0 %"), and the PUS subtype gives the severity (3 = DISTRESS, 4 = CRITICAL). Template keys are the enumeration labels, not the numbers.
+- **Mission time = simulator time**: `SimulationTimeService` with speed 0, and `updateSimulationTime: true` on the TM link, so the Yamcs clock jumps to the generation time of each TM packet. Plots, events and archive ranges ("last hour") then follow the simulated 2027 dates at any simulator speed. Until the first packet arrives, Yamcs shows a 1970 date. Every simulator run starts at the same time, so delete `yamcs-data` (with Yamcs stopped) between runs.
 
 ## Verification
 
@@ -138,4 +168,10 @@ The Yamcs project (`../yamcs`) uses Yamcs's built-in PUS packet preprocessor and
 - **Attitude model** (20 Dec 2026): over one orbit the magnetic field matches the dipole formula: `MAG_Z` reaches +/-46 592 nT (formula 2 x 23 500 x sin 82.4 deg = 46 588 nT) and `MAG_X` falls from 23 500 nT over the equator to 3 088 nT at the orbit's highest latitude (formula 3 104 nT). GNSS altitude stays between 552 and 579 km, the range coming from the Earth's flattening (about 21 km equator to pole) and the small radius variations in the SGP4 orbit; it never approaches the 530 km warning. In Yamcs, `GNSS_LAT` swings between +82.4 and -82.4 deg half an orbit apart, `ADCS_MODE` shows SUN_POINT by name and reaction wheel 2 decodes as -800 rpm (signed two's complement).
 - **Onboard computer and software state** (21 Dec 2026): at the simulation start `OBC_OBT` is 31 536 000 s, exactly 365 days after the mission epoch, and equals `PUS_OBT_Coarse` in the same packet's header (two independent paths to the same number). Uptime and onboard time stay consistent (uptime 15 420 s when onboard time is 31 551 420 s). Three pings from Yamcs give 3 accepted and 0 rejected; in `test_obsw.py` a good ping, a corrupted ping and an unsupported command give 1 accepted and 2 rejected. The time source reads GNSS with the receiver on and FREE_RUNNING after it is switched off. Mode, reset cause and packet store states are shown by name in Yamcs.
 - **Mode manager** (22 Dec 2026): in `test_modes.py`, SET_MODE IMAGING gives TM[1,1] and TM[1,7] and the mode becomes IMAGING; DOWNLINK straight from IMAGING gives TM[1,1] and TM[1,8] code 1 (illegal transition) with the mode unchanged; an unknown function gives TM[1,2] code 8 and an invalid mode TM[1,2] code 9, both with the mode unchanged. Each report carries the request ID of its own command. In Yamcs, TC_SET_MODE offers the target mode as a list; IMAGING switches the camera on, the attitude to NADIR and the load to 8.7 W; the illegal transition produces a TM_1_8 decoded as ILLEGAL_TRANSITION; NOMINAL, SAFE and back to NOMINAL all execute.
-- **Bugs found by checking telemetry against predictions, all fixed**: a reversed bit order between the packed switch word and the load table (load was 6.8 W instead of 3.7 W, eclipse depth of discharge 10 % instead of 5.6 %); 1-bit database types for booleans sent as full bytes, so `EPS_SUNLIT` and `TH_HEATER_ON` always decoded as false (now 8 bits, matching `?` in `struct.pack`); a copy-paste slip that advanced the payload's housekeeping due time inside the comms block, flooding HK_COMMS and starving HK_PAYLOAD; the time source computed once at start-up, before any model had run, so it always read FREE_RUNNING. The last one passed its first test because the test checked only the final state: tests of a change now check the value both before and after.
+- **Battery protection and failure injection** (23 Dec 2026): with the charge forced below the thresholds in `test_fdir.py`, IMAGING falls back to NOMINAL with the camera off and one PAYLOAD_OFF event, then SAFE with all switches off and one SAFE_ENTRY event; 20 further steps give no repeated events. SAFE to NOMINAL at 69 % gives TM[1,8] battery low, at 92 % TM[1,7]; IMAGING with the payload inhibited gives TM[1,8] power inhibit. In `test_failure.py`, with the array failed (factor 0) from 95 % in IMAGING, PAYLOAD_OFF comes after 39.2 min and SAFE_ENTRY after 98.3 min (predicted 39 and 100 min: 5.7 Wh at 8.7 W, then 3.8 Wh at 3.7 W); with the array restored the charge recovers, the inhibit lifts at 85 % and the spacecraft stays in SAFE. In Yamcs (`--sa-fail 5 0 --sa-restore 130`, IMAGING commanded from the ground): the charge falls at about 9 W, then 3.5 W after the payload cut, the two events appear on the Events page as DISTRESS and CRITICAL, SAFE to NOMINAL is refused as BATTERY_LOW until the restored array brings the charge above 90 %, then accepted.
+
+  ![State of charge during the solar array failure scenario](../docs/img/fdir-battery-soc.png)
+
+  ![FDIR events in Yamcs](../docs/img/fdir-events.png)
+
+- **Bugs found by checking telemetry against predictions, all fixed**: a reversed bit order between the packed switch word and the load table (load was 6.8 W instead of 3.7 W, eclipse depth of discharge 10 % instead of 5.6 %); 1-bit database types for booleans sent as full bytes, so `EPS_SUNLIT` and `TH_HEATER_ON` always decoded as false (now 8 bits, matching `?` in `struct.pack`); a copy-paste slip that advanced the payload's housekeeping due time inside the comms block, flooding HK_COMMS and starving HK_PAYLOAD; the time source computed once at start-up, before any model had run, so it always read FREE_RUNNING. The last one passed its first test because the test checked only the final state: tests of a change now check the value both before and after. The battery protection first compared the attitude mode with the spacecraft modes (both stored as small integers, compared through `int()`): it never left IMAGING when the payload was cut, and from NOMINAL (attitude SUN_POINT = 1 = SAFE) it would never have entered SAFE at all. Printing the mode by name, next to the switch word, exposed the contradiction (IMAGING with the camera off).

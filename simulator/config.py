@@ -142,10 +142,24 @@ FUNCTION_IDS = {
 }
 
 COMPLETION_FAILURE_CODE = {
-    "ILLEGAL_TRANSITION" : 1
+    "ILLEGAL_TRANSITION": 1,
+    "POWER_INHIBIT":      2,   # IMAGING or DOWNLINK while the payload is inhibited
+    "BATTERY_LOW":        3,   # SAFE -> NOMINAL below SAFE_EXIT_MIN_SOC
 }
 
 ACCEPTANCE_FAILURE_CODE = {
     "UNKNOWN_FUNCTION": 8,
     "INVALID_ARGUMENT": 9,
 }
+
+# --- Events ------------------------
+
+EVENTS = {
+    "EV_SAFE_ENTRY":  (1, 4),   # (event ID, severity subtype): High
+    "EV_PAYLOAD_OFF": (2, 3),   # Medium
+}
+
+FDIR_PAYLOAD_OFF_SOC     = 80.0   # below: camera and S-band off
+FDIR_PAYLOAD_RELEASE_SOC = 85.0   # above again: payload allowed again
+FDIR_SAFE_SOC            = 70.0   # below: SAFE
+SAFE_EXIT_MIN_SOC        = 90.0   # SAFE -> NOMINAL allowed by ground only from here (step 3)

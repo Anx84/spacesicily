@@ -20,12 +20,18 @@ services:
         enabled: true
   - class: org.yamcs.plists.ParameterListService
   - class: org.yamcs.timeline.TimelineService
+  - class: org.yamcs.pus.PusEventDecoder
+    args:
+      eventIdParameter: /SS1/EV_ID
+      eventTemplateFile: etc/ss1-events.yaml
 
 dataLinks:
   - name: udp-in
     class: org.yamcs.tctm.UdpTmDataLink
     stream: tm_realtime
     port: 10015
+    # Mission time follows the generation time of the last TM packet (see timeService)
+    updateSimulationTime: true
     packetPreprocessorClassName: org.yamcs.pus.PusPacketPreprocessor
     packetPreprocessorArgs:
       errorDetection:
@@ -46,6 +52,14 @@ dataLinks:
     commandPostprocessorArgs:
       errorDetection:
         type: CRC-16-CCIIT
+# Yamcs mission time = simulator time, taken from the packet time stamps.
+# speed 0: the clock does not run on its own, it jumps with every TM packet,
+# so it stays correct at any simulator --speed and stops when the simulator stops.
+timeService:
+  class: org.yamcs.time.SimulationTimeService
+  args:
+    speed: 0
+
 mdb:
   # Configuration of the active loaders
   # Valid loaders are: sheet, xtce or fully qualified name of the class
