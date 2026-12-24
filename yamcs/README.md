@@ -1,59 +1,53 @@
-# Yamcs QuickStart
+# SpaceSicily-1 mission control
 
-This repository holds the source code to start a basic Yamcs application that monitors a simulated spacecraft in low earth orbit.
+This folder configures [Yamcs](https://yamcs.org) 5.13.7 as the mission control system of SpaceSicily-1. It receives telemetry from the [simulator](../simulator/README.md), decodes it with the mission database, checks limits, raises alarms, shows events and sends telecommands.
 
-You may find it useful as a starting point for your own project.
+## Run
 
+You need Java 21 or later. Maven is downloaded automatically.
 
-## Prerequisites
+```
+./mvnw yamcs:run
+```
 
-* Java 21+
-* Linux x64/aarch64, macOS x64/aarch64, or Windows x64
+On Windows PowerShell, use `.\mvnw.cmd yamcs:run`. Then open http://localhost:8090, select the `ss1` instance and start the simulator.
 
-A copy of Maven is also required, however this gets automatically downloaded an installed by using the `./mvnw` shell script as detailed below.
+Until the first telemetry packet arrives, Yamcs shows a date in 1970. After that, its clock follows the simulated time.
 
+Every simulator run starts at the same simulated date. To begin with an empty archive, stop Yamcs and run `./mvnw clean`, which also deletes the recorded data.
 
-## Running Yamcs
+## Files
 
-Here are some commands to get things started:
+All paths are under `src/main/yamcs/`.
 
-Compile this project:
+| File | Content |
+| --- | --- |
+| `mdb/xtce.xml` | Mission database: packets, parameters, limits and telecommands |
+| `etc/yamcs.yaml` | Server settings: web port, data folder, instance |
+| `etc/yamcs.ss1.yaml` | The `ss1` instance: data links, packet checks, time, archive services |
+| `etc/processor.yaml` | Real-time processing, alarms and replays |
+| `etc/ss1-events.yaml` | Text shown for each onboard event |
 
-    ./mvnw compile
+## Links with the spacecraft
 
-Start Yamcs on localhost:
+| Link | Direction | UDP port | Handling |
+| --- | --- | --- | --- |
+| `udp-in` | Telemetry, spacecraft to ground | 10015 | Checks the CRC and reads the onboard time (CUC, epoch 1 January 2026) |
+| `udp-out` | Telecommands, ground to spacecraft | 10025 | Sets the length and sequence count, and adds the CRC |
 
-    ./mvnw yamcs:run
+## Mission database
 
-Same as yamcs:run, but allows a debugger to attach at port 7896:
+- **Telemetry:** the six housekeeping packets (`HK_EPS`, `HK_ADCS`, `HK_CDHS`, `HK_COMMS`, `HK_PAYLOAD`, `HK_THERMAL`), command verification reports, the ping reply and event reports.
+- **Telecommands:** `TC_PING` and `TC_SET_MODE`.
 
-    ./mvnw yamcs:debug
-    
-Delete all generated outputs and start over:
+The full plan for both is in the [telemetry and telecommand list](../SS1-TMTC-List.md).
 
-    ./mvnw clean
+## Local use only
 
-This will also delete Yamcs data. Change the `dataDir` property in `yamcs.yaml` to another location on your file system if you don't want that.
+This setup has no user accounts, accepts connections from any computer on the same network, and uses the template's default `secretKey`. That is fine for a simulator on a private network. Do not expose it to the internet as it is.
 
+## Origin and license
 
-## Telemetry
+This folder started from the [Yamcs quickstart](https://github.com/yamcs/quickstart), a template by the Yamcs project. The mission database, the event texts and the SpaceSicily-1 link and time settings were written for this project. The Maven wrapper (`mvnw`, `mvnw.cmd`) comes from the Apache Maven project under the Apache License 2.0.
 
-To start pushing CCSDS packets into Yamcs, run the included Python script:
-
-    python simulator.py
-
-This script will send packets at 1 Hz over UDP to Yamcs. There is enough test data to run for a full calendar day.
-
-The packets are a bit artificial and include a mixture of HK and accessory data.
-
-
-## Telecommanding
-
-This project defines a few example CCSDS telecommands. They are sent to UDP port 10025. The simulator.py script listens to this port. Commands  have no side effects. The script will only count them.
-
-
-## Bundling
-
-If you prefer to deploy without Maven, you can bundle up your Yamcs application in a tar.gz file:
-
-    ./mvnw package
+The repository's MIT license covers only the parts written for SpaceSicily-1.
