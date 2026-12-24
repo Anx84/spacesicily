@@ -37,26 +37,29 @@ Each file has one job: `ccsds.py` is the language (bytes and packets), `models/`
 | --- | --- | --- |
 | `config.py` | shared | Ports, APIDs, SIDs, housekeeping rates and offsets, mission epoch, simulation start, power and thermal model constants |
 | `ccsds.py` | Claude | Builds TM packets and checks/decodes TC packets: CCSDS primary header, PUS-C secondary header, CUC time, CRC |
-| `link.py` | Claude | UDP sockets to Yamcs; `up` flag to simulate being out of contact |
-| `main.py` | Claude | Simulation clock and loop, speed factor, failure injection (`--sa-fail`, `--sa-restore`) |
+| `link.py` | Claude | UDP sockets to Yamcs; while `up` is false (out of contact) TM and TCs are lost and counted |
+| `main.py` | Claude | Simulation clock and loop, speed factors, contact windows (AOS/LOS), failure injection (`--sa-fail`, `--sa-restore`) |
 | `test_ccsds.py` | Claude | Checks for `ccsds.py` |
 | `obsw.py` | Andrea | Onboard software: PUS services, modes, housekeeping, FDIR; its own state (mode, boot time, reboots, TC counters) reported in HK_CDHS |
 | `models/` | Andrea | Physics: orbit, power, attitude, thermal, comms, payload |
-| `models/orbit.py` | Andrea | SGP4 orbit from the ConOps elements; sunlit/eclipse (DE421), latitude, longitude, altitude |
+| `models/orbit.py` | Andrea | SGP4 orbit from the ConOps elements; sunlit/eclipse (DE421), latitude, longitude, altitude; elevation, range and contact flag from the Sicily station |
 | `models/eps.py` | Andrea | Power: energy balance of solar array, load and battery; state of charge, current, voltage; unit switches |
 | `models/thermal.py` | Andrea | First-order thermal model of the solar panel and the battery; battery heater thermostat |
 | `models/payload.py` | Andrea | Camera: power state from the EPS switch, detector temperature, image counters |
 | `models/comms.py` | Andrea | UHF and S-band: transmitter state from the EPS switch, transmitter temperature, transfer counters, antenna deployment |
 | `models/adcs.py` | Andrea | Attitude: mode, rates, reaction wheels, dipole magnetic field, sensor validity, GNSS position from the orbit |
 | `models/obc.py` | Andrea | Onboard computer temperature (the only physical value in HK_CDHS) |
-| `test_obsw.py`, `test_orbit.py`, `test_thermal.py`, `test_payload.py`, `test_comms.py`, `test_adcs.py`, `test_modes.py`, `test_fdir.py`, `test_failure.py` | Andrea | Checks without Yamcs |
+| `test_obsw.py`, `test_orbit.py`, `test_thermal.py`, `test_payload.py`, `test_comms.py`, `test_adcs.py`, `test_modes.py`, `test_fdir.py`, `test_failure.py`, `test_contacts.py` | Andrea | Checks without Yamcs |
 
 ## Run
 
 ```
 python test_ccsds.py          # all lines must say ok
-python main.py                # real time
-python main.py --speed 60     # 1 simulated minute per real second
+python main.py                # default speed: 60, link up only during Sicily passes
+python main.py --speed 1      # real time
+python main.py --speed 100 --pass-speed 5
+                              # fast between passes, slower during a pass
+python main.py --always-up    # ignore contact windows (development only)
 python main.py --speed 30 --sa-fail 5 0 --sa-restore 130
                               # solar array lost 5 sim minutes after start, repaired at 130
 ```
@@ -123,6 +126,13 @@ Thresholds come from SS1-Power-Budget and are in `config.py`. Design decisions:
 
 Break-even: per orbit the array gives 11.0 W x 61.35 sunlit min = 11.25 Wh x factor, and NOMINAL uses 3.7 W x 95.65 min = 5.90 Wh (6.12 Wh with the heater's 8.8 min). Below a factor of about **0.52** (0.54 with the heater) the spacecraft loses energy every orbit even in NOMINAL: slowly, but it will end in SAFE.
 
+## Contact windows
+
+The spacecraft is reachable only while the Sicily station (37.225 N, 14.168 E, 350 m) sees it above 10 deg elevation: two to four passes a day, each up to about 8 minutes. The orbit model computes elevation and range every 10 s and `main.py` sets the link from the result. Out of contact, telemetry is lost and telecommands never reach the spacecraft, while the onboard software and the physics carry on.
+
+- The geometry is computed in the simulator rather than read from `passes.csv`, so it follows any change of orbit or station; `passes.csv` is the independent reference used to verify it.
+- `--pass-speed` sets a different clock speed during a pass, leaving time to operate. Above `--speed 100` a tick is longer than the 10 s orbit update, so AOS and LOS are detected late; the simulator prints a warning.
+
 ## Models
 
 All models run on every simulation step with the step length `dt`; the onboard software samples them on its own housekeeping schedule. Models never build packets or decide modes.
@@ -138,7 +148,9 @@ All models run on every simulation step with the step length `dt`; the onboard s
   - Heater thermostat with hysteresis: on below 5 C, off above 8 C. The heater state drives bit 4 of `EPS_SW_STATES`, so its 1.5 W appears in the power load.
 - **Payload** (`payload.py`): the camera is on exactly when bit 0 of `EPS_SW_STATES` is set, so the payload can never report a state different from the power switch. The detector temperature follows the same first-order law: equilibrium +15 C with the camera off, +40 C with it on, tau 300 s. Image count and last image ID stay at 0 until image capture commands are implemented.
 - **Communications** (`comms.py`): the S-band transmitter is on exactly when bit 1 of `EPS_SW_STATES` is set. Its temperature follows the first-order law: equilibrium +15 C off, +55 C on, tau 240 s (a power amplifier heats quickly). UHF transceiver temperature is a constant 20 C; transfer counters stay at 0 until the S-band dump command is implemented; the UHF antenna is reported as deployed (the simulation starts after early operations).
-  - **Simplification, UHF signal strength**: `COM_UHF_RSSI` is a fixed -100 dBm, as during a pass. A realistic out-of-contact value (about -130 dBm) would sit below the -120 dBm alarm limit about 95 % of the time, and an alarm that is almost always active teaches operators to ignore it. The proper fix is a context-dependent limit, checked only while a pass is in progress (XTCE supports this); it comes with the contact-window model.
+  - **UHF signal strength** (`COM_UHF_RSSI`): the ground station's uplink as received on board, from a free-space link budget. During a pass, `RSSI = 40 dBm (10 W) + 12 dBi (tracking Yagi) + 0 dBi (spacecraft) - 5 dB (losses) - FSPL`, with `FSPL = 20 log10(range km) + 20 log10(437 MHz) + 32.44`. Out of contact it reads the noise floor, -130 dBm. Frequency, transmitter power and antenna gains are design assumptions, not yet in the ConOps.
+  - **Simplifications**: the deployable dipole is modelled as isotropic (its real pattern needs the full 3D attitude); atmospheric, polarization and pointing losses are a fixed 5 dB; the UHF transmitter's 2.5 W during a pass (SS1-Power-Budget) is not yet in the power load.
+  - The noise floor is below the -120 dBm alarm limit. Live telemetry never shows it, because nothing is received out of contact, but stored housekeeping will: when packet stores (PUS 15) exist, the limit must apply only during a pass.
 - **Attitude** (`adcs.py`): the attitude mode is SUN_POINT by default (DETUMBLE, SUN_POINT, NADIR are sent as one byte and shown by name in Yamcs).
   - Body rate depends on the mode: about 0.01 deg/s when holding the Sun, 0.063 deg/s in NADIR, which is the orbital rate (360 deg per 95.65 min orbit) needed to keep the camera pointing down.
   - Magnetic field from a dipole model driven by the orbit latitude: north component `B0 cos(lat)`, down component `2 B0 sin(lat)`, east component 0, with B0 = 23 500 nT (Earth's equatorial surface field scaled to 550 km). Simplifications: the field is given in the local north-east-down frame, not the spacecraft body frame, and the magnetic axis is assumed aligned with the spin axis (it is tilted about 10 deg).
@@ -173,5 +185,15 @@ The Yamcs project (`../yamcs`) uses Yamcs's built-in PUS packet preprocessor and
   ![State of charge during the solar array failure scenario](../docs/img/fdir-battery-soc.png)
 
   ![FDIR events in Yamcs](../docs/img/fdir-events.png)
+
+- **Contact windows and link budget** (24 Dec 2026): in `test_contacts.py` the three passes of 1 January match `passes.csv` (AOS and LOS 1 to 9 s late, never early, as expected from a 10 s sampling; maximum elevations 70.5, 28.1 and 17.9 deg against 70.6, 28.1 and 17.9). RSSI is -93.6 dBm at 588 km (top of pass 1), -101.1 dBm at best in the lowest pass and -103.3 dBm at 10 deg elevation, 6.6 dB above the -110 dBm warning.
+
+  ![UHF signal strength during the first pass](../docs/img/contact-rssi-pass1.png)
+
+- **A failure nobody saw** (24 Dec 2026, `--speed 100 --pass-speed 5 --sa-fail 600 0`): the solar array fails at 10:00, eight minutes after the end of pass 1. At the next pass (20:27) the spacecraft is already in SAFE with 41.9 % charge and no array power, and both FDIR events are missing: they were sent while the link was down. The ground sees only the effect, not when or in what order it happened. A ping sent out of contact is lost as well (`OBC_TC_ACC_COUNT` stays at 1 after two pings). Yamcs reports the gap as sequence count jumps: HK_EPS goes from 3554 to 7367, 3812 missing packets, which at one every 10 s is the 10 h 35 min between the passes. This is the case for packet stores (PUS 15).
+
+  ![Events page at the second pass: only sequence count jumps, no FDIR events](../docs/img/contact-events-lost.png)
+
+  ![State of charge, visible only during passes](../docs/img/contact-soc-gaps.png)
 
 - **Bugs found by checking telemetry against predictions, all fixed**: a reversed bit order between the packed switch word and the load table (load was 6.8 W instead of 3.7 W, eclipse depth of discharge 10 % instead of 5.6 %); 1-bit database types for booleans sent as full bytes, so `EPS_SUNLIT` and `TH_HEATER_ON` always decoded as false (now 8 bits, matching `?` in `struct.pack`); a copy-paste slip that advanced the payload's housekeeping due time inside the comms block, flooding HK_COMMS and starving HK_PAYLOAD; the time source computed once at start-up, before any model had run, so it always read FREE_RUNNING. The last one passed its first test because the test checked only the final state: tests of a change now check the value both before and after. The battery protection first compared the attitude mode with the spacecraft modes (both stored as small integers, compared through `int()`): it never left IMAGING when the payload was cut, and from NOMINAL (attitude SUN_POINT = 1 = SAFE) it would never have entered SAFE at all. Printing the mode by name, next to the switch word, exposed the contradiction (IMAGING with the camera off).

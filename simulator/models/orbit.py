@@ -90,6 +90,11 @@ class Orbit:
         self.lon = 0.0
         self.alt = 0.0
         self._next_update = start + timedelta(seconds=config.ORBIT_UPDATE_S)
+        self.station = wgs84.latlon(latitude_degrees=config.GS_LAT,longitude_degrees=config.GS_LON, elevation_m=config.GS_ALT_M)
+        self.sat_elevation = 0.0 # degrees
+        self.sat_range_km  = 2000.0 # km
+        self.gs_in_contact: bool = False
+        
         self._update(start)
         
 
@@ -112,5 +117,16 @@ class Orbit:
         self.lat = geo.latitude.degrees
         self.lon = geo.longitude.degrees
         self.alt = geo.elevation.km
+        # computes parameters btw satellite and gs
+        (elevation, az, slant) = (self.sat-self.station).at(t).altaz()
+        self.sat_elevation= float(elevation.degrees) # type: ignore[arg-type]
+        self.sat_range_km = float(slant.km) # type: ignore[arg-type]
+        if self.sat_elevation > config.GS_MIN_ELEV_DEG:
+            self.gs_in_contact = True
+        else:
+            self.gs_in_contact = False
+
+        
+
 
     

@@ -82,6 +82,14 @@ SB_EQ_TEMP_OFF = 15.0 # [C]
 SB_EQ_TEMP_ON = 55.0 # [C]
 SB_TAU = 240 # [s]
 
+UHF_FREQ_MHZ   = 437.0
+GS_TX_DBM      = 40.0
+GS_ANT_GAIN_DB = 12.0
+SC_ANT_GAIN_DB = 0.0 # deployable dipole, modelled as isotropic (attitude-dependent pattern not modelled)
+UHF_LOSSES_DB  = 5.0 # cables, polarization mismatch, pointing
+
+UHF_NOISE_FLOOR_DBM = -130.0   # nothing received
+
 # --- ADCS model  -----------------------------------------------------
 ADCS_MODE = {
     "DETUMBLE" : 0,
@@ -163,3 +171,10 @@ FDIR_PAYLOAD_OFF_SOC     = 80.0   # below: camera and S-band off
 FDIR_PAYLOAD_RELEASE_SOC = 85.0   # above again: payload allowed again
 FDIR_SAFE_SOC            = 70.0   # below: SAFE
 SAFE_EXIT_MIN_SOC        = 90.0   # SAFE -> NOMINAL allowed by ground only from here (step 3)
+
+# --- Contact Windows ------------------
+
+GS_LAT           = 37.225056   # Sicily GS
+GS_LON           = 14.167917
+GS_ALT_M         = 350.0
+GS_MIN_ELEV_DEG  = 10.0        # below this the link is not usable

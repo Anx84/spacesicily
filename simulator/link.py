@@ -6,7 +6,7 @@ TC: Yamcs sends one packet per datagram to us (link "udp-out", port 10025).
 
 `up` simulates the radio link: when False (no ground station pass), TM is
 dropped and TCs are thrown away, just like a real spacecraft out of contact.
-For now it is always True; the contact windows from TN-001 will drive it later.
+main.py sets it every tick from the orbit model (station elevation above 10 deg).
 """
 from __future__ import annotations
 

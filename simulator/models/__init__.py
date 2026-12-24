@@ -36,6 +36,6 @@ class Spacecraft:
         self.thermal.step(now, dt, self.orbit.sunlit)
         self.eps.step(now, dt, self.orbit.sunlit, self.thermal.battery_t, self.thermal.heater)
         self.payload.step(now, dt, self.eps.sw_states)
-        self.comms.step(now, dt, self.eps.sw_states)
+        self.comms.step(now, dt, self.eps.sw_states, self.orbit.gs_in_contact, self.orbit.sat_range_km)
         self.adcs.step(now, dt, self.eps.sw_states, self.orbit)
         self.obc.step(now, dt, self.orbit.sunlit)
